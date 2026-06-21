@@ -21,12 +21,13 @@ impl Filter {
             Filter::All => "all",
         }
     }
-    /// Cycle order on the `a` key: live → active → all → live.
+    /// Cycle order on the `a` key, narrowing first so the first press never
+    /// dumps the full firehose: active (default) → live → all → active.
     fn next(self) -> Filter {
         match self {
-            Filter::Live => Filter::Active,
-            Filter::Active => Filter::All,
-            Filter::All => Filter::Live,
+            Filter::Active => Filter::Live,
+            Filter::Live => Filter::All,
+            Filter::All => Filter::Active,
         }
     }
 }
@@ -97,8 +98,11 @@ impl AppState {
             return self.sessions.iter().filter(|s| pass(s)).collect();
         }
 
-        fn key(s: &SessionMeta) -> (Source, String) {
-            (s.source, s.project.clone().unwrap_or_else(|| s.id.clone()))
+        // Dedupe by project (one row per repo), regardless of which agent —
+        // sessions with no resolved project fall back to their id so distinct
+        // unknowns never collapse together.
+        fn key(s: &SessionMeta) -> String {
+            s.project.clone().unwrap_or_else(|| s.id.clone())
         }
         let live_keys: std::collections::HashSet<_> = self
             .sessions
@@ -294,20 +298,38 @@ mod tests {
         assert_eq!(app.filter, Filter::Active);
         assert_eq!(app.visible(now).len(), 2);
 
-        // a → All (everything).
-        app.on_key(KeyCode::Char('a'), now);
-        assert_eq!(app.filter, Filter::All);
-        assert_eq!(app.visible(now).len(), 3);
-
-        // a → Live: only the genuinely-running session, by real liveness.
+        // a → Live: only the genuinely-running session (narrows first).
         app.on_key(KeyCode::Char('a'), now);
         assert_eq!(app.filter, Filter::Live);
         assert_eq!(app.visible(now).len(), 1);
         assert_eq!(app.visible(now)[0].id, "running");
 
+        // a → All (everything, no dedup).
+        app.on_key(KeyCode::Char('a'), now);
+        assert_eq!(app.filter, Filter::All);
+        assert_eq!(app.visible(now).len(), 3);
+
         // a → back to Active.
         app.on_key(KeyCode::Char('a'), now);
         assert_eq!(app.filter, Filter::Active);
+    }
+
+    #[test]
+    fn dedup_collapses_same_project_across_agents() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        // Same repo "stream" via two different agents, both idle and recent.
+        let mut claude = meta("c", 10);
+        claude.source = Source::Claude;
+        claude.project = Some("stream".into());
+        let mut codex = meta("x", 20);
+        codex.source = Source::Codex;
+        codex.project = Some("stream".into());
+        app.update_sessions(vec![claude, codex], now);
+
+        // Active dedupes by project across agents → a single "stream" row.
+        assert_eq!(app.visible(now).len(), 1);
+        assert_eq!(app.visible(now)[0].id, "c"); // most recent kept
     }
 
     #[test]
