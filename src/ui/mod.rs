@@ -29,8 +29,9 @@ pub fn render(f: &mut Frame, app: &AppState, now: SystemTime) {
     feed::render(f, app, feed_area);
 
     // ── status bar ───────────────────────────────────────────────────────────
+    // Only advertise keys that are actually handled in `AppState::on_key`.
     let left_str = format!(
-        " ↑↓ select  ⏎ focus  a filter  t theme · {}  x empty  ? keys ",
+        " ↑↓ select  ⏎ focus  a filter  t theme · {} ",
         th.name
     );
 

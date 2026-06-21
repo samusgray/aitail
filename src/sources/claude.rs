@@ -212,6 +212,10 @@ impl Adapter for ClaudeAdapter {
     }
 
     fn session_stats(&self, path: &std::path::Path) -> crate::sources::SessionStats {
+        // NOTE: Claude Code logs per-turn usage with no cumulative session total,
+        // so tokens_in/tokens_out below reflect only the LATEST assistant turn.
+        // The sidebar token count and cost for Claude sessions therefore
+        // undercount the true session total — a documented approximation.
         let lines = crate::sources::tail_lines(path, 65_536);
         let mut model: Option<String> = None;
         let mut tokens_in: u64 = 0;
