@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn session_stats_reads_latest_usage_and_model() {
         let mut p = std::env::temp_dir();
-        p.push(format!("atail_claude_stats_{}.jsonl", std::process::id()));
+        p.push(format!("aitail_claude_stats_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&p);
         std::fs::write(&p,
             "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":100}}}\n\

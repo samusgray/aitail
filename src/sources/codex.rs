@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn session_stats_reads_total_usage_and_model() {
         let mut p = std::env::temp_dir();
-        p.push(format!("atail_codex_stats_{}.jsonl", std::process::id()));
+        p.push(format!("aitail_codex_stats_{}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&p);
         std::fs::write(&p,
             "{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5-codex\",\"cwd\":\"/w\"}}\n\

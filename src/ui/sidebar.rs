@@ -210,8 +210,8 @@ mod tests {
 
     #[test]
     fn name_uses_project_basename_then_short_id() {
-        assert_eq!(session_name(&meta("019ee8e2-57c3", "/Users/sg/code/atail")), "atail");
-        assert_eq!(session_name(&meta("019ee8e2-57c3", "/Users/sg/code/atail/")), "atail");
+        assert_eq!(session_name(&meta("019ee8e2-57c3", "/Users/sg/code/aitail")), "aitail");
+        assert_eq!(session_name(&meta("019ee8e2-57c3", "/Users/sg/code/aitail/")), "aitail");
         // No cwd → fall back to a short id slice, never a bare full UUID.
         assert_eq!(session_name(&meta("019ee8e2-57c3", "")), "019ee8e2");
     }

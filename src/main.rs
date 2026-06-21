@@ -12,7 +12,7 @@ use clap::Parser;
 
 /// Tail and visualize Claude Code and Codex agent logs in real time.
 #[derive(Parser, Debug)]
-#[command(name = "atail", version)]
+#[command(name = "aitail", version)]
 pub struct Args {
     /// Seconds since last write for a session to count as "active".
     #[arg(long, default_value_t = 14_400)]
@@ -119,17 +119,17 @@ mod tests {
     use super::*;
     #[test]
     fn parses_default_active_window() {
-        let args = Args::parse_from(["atail"]);
+        let args = Args::parse_from(["aitail"]);
         assert_eq!(args.active_window_secs, 14_400);
     }
     #[test]
     fn parses_custom_active_window() {
-        let args = Args::parse_from(["atail", "--active-window-secs", "60"]);
+        let args = Args::parse_from(["aitail", "--active-window-secs", "60"]);
         assert_eq!(args.active_window_secs, 60);
     }
     #[test]
     fn demo_flag_defaults_off_and_parses() {
-        assert!(!Args::parse_from(["atail"]).demo);
-        assert!(Args::parse_from(["atail", "--demo"]).demo);
+        assert!(!Args::parse_from(["aitail"]).demo);
+        assert!(Args::parse_from(["aitail", "--demo"]).demo);
     }
 }

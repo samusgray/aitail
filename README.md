@@ -1,4 +1,4 @@
-# atail
+# aitail
 
 A terminal UI that tails the logs your coding agents leave behind — **Claude Code** and
 **Codex** — and renders them as a clean, live, readable feed. Think `tail -f` for your
@@ -6,10 +6,10 @@ agent sessions, with a master-detail layout, per-session token/cost stats, error
 token-spike call-outs, and themes.
 
 Built with [ratatui](https://ratatui.rs). No agent is contacted and nothing is sent
-anywhere — atail only reads the session transcripts already on your disk.
+anywhere — aitail only reads the session transcripts already on your disk.
 
 ```
-┌─ Sessions ───────────────┬─ atail ──────────────────────────────────────────────┐
+┌─ Sessions ───────────────┬─ aitail ──────────────────────────────────────────────┐
 │ ● api-gateway       2s   │  api-gateway  claude-sonnet-4-5 · claude-code         │
 │   sonnet-4.5 · 48.2k ·…  │  › you   refactor the auth middleware                 │
 │ ● web-dashboard     16s  │  ✻ thinking  I'll start by reading the token check…   │
@@ -22,7 +22,7 @@ anywhere — atail only reads the session transcripts already on your disk.
  ↑↓ select  ⏎ focus  j/k scroll  a filter  t theme   tokens ↑48.2k ↓12.1k ctx 71% ~$0.34
 ```
 
-Not sure what it looks like with live data? Run `atail --demo` — it streams a fake but
+Not sure what it looks like with live data? Run `aitail --demo` — it streams a fake but
 realistic set of sessions so you can try the whole UI without any real logs.
 
 ## Features
@@ -44,13 +44,13 @@ realistic set of sessions so you can try the whole UI without any real logs.
 
 ## Supported sources
 
-| Agent | Where atail reads | Status |
+| Agent | Where aitail reads | Status |
 |-------|-------------------|--------|
 | Claude Code | `~/.claude/projects/<project>/<session>.jsonl` | ✅ supported |
 | Codex CLI | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | ✅ supported |
 | OpenCode | split JSON / server SSE | 🚧 planned |
 
-If a source directory doesn't exist (e.g. you don't use Codex), atail simply shows
+If a source directory doesn't exist (e.g. you don't use Codex), aitail simply shows
 nothing for it.
 
 ## Install
@@ -58,26 +58,26 @@ nothing for it.
 Requires a [Rust toolchain](https://rustup.rs) (edition 2021).
 
 ```bash
-git clone <your-fork-url> atail
-cd atail
+git clone <your-fork-url> aitail
+cd aitail
 cargo build --release
-# binary at ./target/release/atail
+# binary at ./target/release/aitail
 ```
 
 Install it on your `PATH`:
 
 ```bash
 cargo install --path .
-atail
+aitail
 ```
 
 ## Usage
 
 ```bash
-atail                          # tail your real Claude Code + Codex sessions
-atail --demo                   # fake, looping, realtime demo data (no real logs)
-atail --active-window-secs 600 # treat sessions written in the last 10 min as "active"
-atail --help
+aitail                          # tail your real Claude Code + Codex sessions
+aitail --demo                   # fake, looping, realtime demo data (no real logs)
+aitail --active-window-secs 600 # treat sessions written in the last 10 min as "active"
+aitail --help
 ```
 
 On launch the sidebar lists your sessions, most-recently-active first. Select one and
@@ -112,7 +112,7 @@ there's no async runtime.
 
 ## Privacy
 
-atail is read-only and local. It opens the transcript files your agents already write
+aitail is read-only and local. It opens the transcript files your agents already write
 under your home directory and renders them. It never contacts the agents, the model
 providers, or any network service.
 
