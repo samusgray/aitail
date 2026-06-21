@@ -52,7 +52,7 @@ impl Drop for TerminalGuard {
 }
 
 fn main() -> anyhow::Result<()> {
-    let _args = Args::parse();
+    let args = Args::parse();
 
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -69,6 +69,7 @@ fn main() -> anyhow::Result<()> {
     let (cmd_tx, tail_rx) = tailer::spawn(adapters.clone());
 
     let mut app = AppState::new();
+    app.active_window = Duration::from_secs(args.active_window_secs);
 
     loop {
         let now = SystemTime::now();

@@ -5,8 +5,6 @@ use crate::tailer::TailEvent;
 use crossterm::event::KeyCode;
 use std::time::{Duration, SystemTime};
 
-const ACTIVE_WINDOW: Duration = Duration::from_secs(4 * 3600);
-
 /// Maximum number of feed records retained in memory; older records are dropped
 /// from the front so tailing a huge log never grows unbounded.
 const FEED_CAP: usize = 2000;
@@ -33,6 +31,7 @@ pub struct AppState {
     pub context_pct: Option<u8>,
     pub focused_model: Option<String>,
     pub focused_source: Option<Source>,
+    pub active_window: Duration,
 }
 
 impl AppState {
@@ -54,6 +53,7 @@ impl AppState {
             context_pct: None,
             focused_model: None,
             focused_source: None,
+            active_window: Duration::from_secs(4 * 3600),
         }
     }
 
@@ -62,7 +62,7 @@ impl AppState {
     pub fn visible(&self, now: SystemTime) -> Vec<&SessionMeta> {
         self.sessions
             .iter()
-            .filter(|s| self.filter == Filter::All || is_active(s, now, ACTIVE_WINDOW))
+            .filter(|s| self.filter == Filter::All || is_active(s, now, self.active_window))
             .collect()
     }
 
@@ -240,6 +240,19 @@ mod tests {
         app.ingest(TailEvent::Record(Box::new(rec)));
         assert_eq!((app.tokens_in, app.tokens_out, app.cache_read), (100, 20, 5));
         assert_eq!(app.feed.len(), 1);
+    }
+
+    #[test]
+    fn active_window_field_controls_visibility() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        app.update_sessions(vec![meta("s", 100)], now);
+
+        app.active_window = Duration::from_secs(60);
+        assert_eq!(app.visible(now).len(), 0, "100s-old session hidden by 60s window");
+
+        app.active_window = Duration::from_secs(3600);
+        assert_eq!(app.visible(now).len(), 1, "widened window makes it visible");
     }
 
     #[test]
