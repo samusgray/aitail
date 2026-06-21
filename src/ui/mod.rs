@@ -196,6 +196,34 @@ mod tests {
         );
     }
 
+    // ── test: unknown record ─────────────────────────────────────────────────
+
+    #[test]
+    fn renders_unknown_record() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        app.filter = Filter::All;
+        app.sessions = vec![make_meta("u-session")];
+        app.focused = Some("u-session".to_string());
+        app.focused_source = Some(Source::Claude);
+
+        app.feed.push(Record::new(
+            "u-session".into(),
+            None,
+            Event::Unknown { raw_type: "weird-type".into() },
+        ));
+
+        let backend = TestBackend::new(120, 40);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, &app, now)).unwrap();
+        let content = buf_str(&terminal);
+
+        assert!(
+            content.contains("weird-type"),
+            "feed must render Unknown record as a dim one-liner; got: {content:?}",
+        );
+    }
+
     // ── test 4 ───────────────────────────────────────────────────────────────
 
     #[test]

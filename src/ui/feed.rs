@@ -137,8 +137,19 @@ pub fn feed_rows(rec: &Record, theme: &Theme) -> Vec<Line<'static>> {
             lines
         }
 
+        // ── unknown ──────────────────────────────────────────────────────────
+        // Render forward-compat records as a dim one-liner so they stay visible.
+        Event::Unknown { raw_type } => {
+            vec![Line::from(vec![
+                Span::styled("·", theme.dim_style()),
+                Span::raw(" "),
+                Span::styled(raw_type.clone(), theme.dim_style()),
+            ])]
+        }
+
         // ── skip ─────────────────────────────────────────────────────────────
-        Event::Usage { .. } | Event::SessionMeta { .. } | Event::Unknown { .. } => vec![],
+        // Usage tokens live in the status bar; SessionMeta is internal.
+        Event::Usage { .. } | Event::SessionMeta { .. } => vec![],
     }
 }
 
