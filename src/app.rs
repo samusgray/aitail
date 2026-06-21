@@ -12,9 +12,6 @@ const FEED_CAP: usize = 2000;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Filter { Live, Active, All }
 
-/// A session counts as "live" when written within this window.
-pub const LIVE_WINDOW: Duration = Duration::from_secs(60);
-
 impl Filter {
     /// Short label for the sidebar footer.
     pub fn label(self) -> &'static str {
@@ -84,14 +81,45 @@ impl AppState {
     /// Sessions to show given the current filter, most-recent first (the
     /// incoming list is already sorted by the registry).
     pub fn visible(&self, now: SystemTime) -> Vec<&SessionMeta> {
-        self.sessions
+        // `sessions` is sorted most-recent first.
+        let pass = |s: &SessionMeta| match self.filter {
+            Filter::All => true,
+            // Active: anything genuinely live (always — even if its recorded cwd is
+            // stale), plus idle sessions that are recent AND still on disk.
+            Filter::Active => s.live || (s.cwd_exists && is_active(s, now, self.active_window)),
+            Filter::Live => s.live,
+        };
+
+        // `all` shows everything verbatim; live/active dedupe by project so the
+        // same repo doesn't appear many times. Genuinely-live sessions are always
+        // shown (distinct running work); only idle duplicates collapse.
+        if self.filter == Filter::All {
+            return self.sessions.iter().filter(|s| pass(s)).collect();
+        }
+
+        fn key(s: &SessionMeta) -> (Source, String) {
+            (s.source, s.project.clone().unwrap_or_else(|| s.id.clone()))
+        }
+        let live_keys: std::collections::HashSet<_> = self
+            .sessions
             .iter()
-            .filter(|s| match self.filter {
-                Filter::All => true,
-                Filter::Active => is_active(s, now, self.active_window),
-                Filter::Live => is_active(s, now, LIVE_WINDOW),
-            })
-            .collect()
+            .filter(|s| pass(s) && s.live)
+            .map(key)
+            .collect();
+
+        let mut seen = std::collections::HashSet::new();
+        let mut out = Vec::new();
+        for s in self.sessions.iter().filter(|s| pass(s)) {
+            if s.live {
+                out.push(s);
+            } else {
+                let k = key(s);
+                if !live_keys.contains(&k) && seen.insert(k) {
+                    out.push(s);
+                }
+            }
+        }
+        out
     }
 
     pub fn update_sessions(&mut self, sessions: Vec<SessionMeta>, now: SystemTime) {
@@ -244,6 +272,9 @@ mod tests {
             tokens_out: 0,
             cost: 0.0,
             context_pct: None,
+            project: Some(id.to_string()),
+            live: false,
+            cwd_exists: true,
         }
     }
 
@@ -251,13 +282,15 @@ mod tests {
     fn filter_a_cycles_live_active_all() {
         let mut app = AppState::new();
         let now = SystemTime::now();
-        // live (5s) = live + active; recent (600s) = active only; stale = neither.
+        // running = genuinely live; recent = active but idle; stale = neither.
+        let mut running = meta("running", 5);
+        running.live = true;
         app.update_sessions(
-            vec![meta("live", 5), meta("recent", 600), meta("stale", 100_000)],
+            vec![running, meta("recent", 600), meta("stale", 100_000)],
             now,
         );
 
-        // Default Active: hides only the stale one.
+        // Default Active: live + recent (stale hidden).
         assert_eq!(app.filter, Filter::Active);
         assert_eq!(app.visible(now).len(), 2);
 
@@ -266,14 +299,39 @@ mod tests {
         assert_eq!(app.filter, Filter::All);
         assert_eq!(app.visible(now).len(), 3);
 
-        // a → Live (only the <60s session).
+        // a → Live: only the genuinely-running session, by real liveness.
         app.on_key(KeyCode::Char('a'), now);
         assert_eq!(app.filter, Filter::Live);
         assert_eq!(app.visible(now).len(), 1);
+        assert_eq!(app.visible(now)[0].id, "running");
 
         // a → back to Active.
         app.on_key(KeyCode::Char('a'), now);
         assert_eq!(app.filter, Filter::Active);
+    }
+
+    #[test]
+    fn active_dedupes_by_project_and_hides_dead() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        // Two idle sessions in the same project, one dead-path session.
+        let mut a = meta("a", 10);
+        a.project = Some("stream".into());
+        let mut b = meta("b", 20);
+        b.project = Some("stream".into());
+        let mut dead = meta("dead", 30);
+        dead.project = Some("oldname".into());
+        dead.cwd_exists = false;
+        app.update_sessions(vec![a, b, dead], now);
+
+        // Active: the two "stream" sessions collapse to one; the dead path is hidden.
+        let vis = app.visible(now);
+        assert_eq!(vis.len(), 1);
+        assert_eq!(vis[0].id, "a"); // most recent of the project kept
+
+        // All: nothing hidden, no dedup.
+        app.filter = Filter::All;
+        assert_eq!(app.visible(now).len(), 3);
     }
 
     #[test]

@@ -75,6 +75,9 @@ impl Adapter for CodexAdapter {
                         tokens_out: 0,
                         cost: 0.0,
                         context_pct: None,
+                        project: None,
+                        live: false,
+                        cwd_exists: true,
                     });
                 }
             }
@@ -195,7 +198,10 @@ impl Adapter for CodexAdapter {
     }
 
     fn session_stats(&self, path: &std::path::Path) -> crate::sources::SessionStats {
-        let lines = crate::sources::tail_lines(path, 65_536);
+        // cwd/model live in `session_meta`/`turn_context` at the head; cumulative
+        // tokens live in the last `token_count` at the tail — so scan both ends.
+        let mut lines = crate::sources::head_lines(path, 65_536);
+        lines.extend(crate::sources::tail_lines(path, 65_536));
         let mut model: Option<String> = None;
         let mut tokens_in: u64 = 0;
         let mut tokens_out: u64 = 0;

@@ -1,6 +1,6 @@
 pub type SessionId = String;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Source {
     Claude,
     Codex,

@@ -32,6 +32,7 @@ pub fn enrich_stats(
     sessions: &mut [SessionMeta],
     adapters: &[Box<dyn Adapter>],
     cache: &mut StatsCache,
+    liveness: &crate::liveness::Liveness,
 ) {
     for meta in sessions.iter_mut() {
         let Some(adapter) = adapters.iter().find(|a| a.source() == meta.source) else {
@@ -49,7 +50,7 @@ pub fn enrich_stats(
 
         meta.tokens_in = stats.tokens_in;
         meta.tokens_out = stats.tokens_out;
-        // Fill the project path from the session file when discovery left it blank
+        // Fill the cwd from the session file when discovery left it blank
         // (Codex sessions carry no cwd in their filename).
         if meta.cwd.is_empty() {
             if let Some(cwd) = stats.cwd {
@@ -66,6 +67,11 @@ pub fn enrich_stats(
             meta.cost = crate::pricing::cost(stats.tokens_in, stats.tokens_out, &model);
             meta.model = Some(model);
         }
+
+        // Identity + truthful liveness.
+        meta.project = crate::sources::project_name(&meta.cwd);
+        meta.cwd_exists = crate::sources::cwd_exists(&meta.cwd);
+        meta.live = liveness.is_live(meta.source, &meta.id);
     }
 }
 
@@ -81,8 +87,9 @@ pub fn spawn(adapters: Arc<Vec<Box<dyn Adapter>>>) -> Receiver<Vec<SessionMeta>>
     std::thread::spawn(move || {
         let mut cache = StatsCache::new();
         loop {
+            let liveness = crate::liveness::Liveness::sample();
             let mut merged = discover_all(&adapters);
-            enrich_stats(&mut merged, &adapters, &mut cache);
+            enrich_stats(&mut merged, &adapters, &mut cache, &liveness);
             if tx.send(merged).is_err() {
                 break; // UI dropped the receiver; exit thread.
             }
@@ -122,6 +129,9 @@ mod tests {
             tokens_out: 0,
             cost: 0.0,
             context_pct: None,
+            project: None,
+            live: false,
+            cwd_exists: true,
         }
     }
 
@@ -161,7 +171,8 @@ mod tests {
         }
 
         let calls = Arc::new(AtomicUsize::new(0));
-        let base = meta("sess", Source::Claude, 0);
+        let mut base = meta("sess", Source::Claude, 0);
+        base.cwd = String::new(); // force enrich to fill cwd from session_stats
         let adapters: Vec<Box<dyn Adapter>> =
             vec![Box::new(StatsAdapter { meta: base, calls: calls.clone() })];
 
@@ -170,18 +181,22 @@ mod tests {
         // discover_all alone does not populate stats.
         assert_eq!(merged[0].model, None);
 
-        enrich_stats(&mut merged, &adapters, &mut cache);
+        let live = crate::liveness::Liveness::default();
+        enrich_stats(&mut merged, &adapters, &mut cache, &live);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].model.as_deref(), Some("claude-sonnet-4-5"));
         assert_eq!(merged[0].tokens_in, 50_000);
         assert_eq!(merged[0].tokens_out, 5_000);
         assert!(merged[0].cost > 0.0);
         assert_eq!(merged[0].context_pct, Some(25)); // 50k / 200k = 25%
+        assert_eq!(merged[0].project.as_deref(), Some("myproject")); // cwd basename
+        assert!(!merged[0].cwd_exists, "/Users/dev/myproject does not exist");
+        assert!(!merged[0].live, "no liveness configured");
         assert_eq!(calls.load(Ordering::SeqCst), 1);
 
         // Same mtime → cached, no second session_stats call.
         let mut again = discover_all(&adapters);
-        enrich_stats(&mut again, &adapters, &mut cache);
+        enrich_stats(&mut again, &adapters, &mut cache, &live);
         assert_eq!(again[0].tokens_in, 50_000);
         assert_eq!(calls.load(Ordering::SeqCst), 1, "stats should be served from cache");
     }

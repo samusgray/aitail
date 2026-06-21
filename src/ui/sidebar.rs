@@ -37,10 +37,15 @@ pub fn reltime(now: SystemTime, modified: SystemTime) -> String {
     }
 }
 
-/// Display name for a session: the project/repo directory (last path segment of
-/// its cwd). Falls back to a short slice of the session id when the cwd is
-/// unknown, so the sidebar never shows a bare UUID when a project name exists.
+/// Display name for a session: the resolved project/repo name (git root) when
+/// available, else the cwd basename, else a short slice of the session id — so
+/// the sidebar never shows a bare UUID when a project name exists.
 pub fn session_name(meta: &SessionMeta) -> String {
+    if let Some(p) = &meta.project {
+        if !p.is_empty() {
+            return p.clone();
+        }
+    }
     let base = meta.cwd.trim_end_matches('/').rsplit('/').next().unwrap_or("");
     if !base.is_empty() {
         base.to_string()
@@ -49,11 +54,9 @@ pub fn session_name(meta: &SessionMeta) -> String {
     }
 }
 
-/// True when the session was modified less than 60 s ago.
-fn is_live(now: SystemTime, meta: &SessionMeta) -> bool {
-    now.duration_since(meta.last_modified)
-        .map(|d| d.as_secs() < 60)
-        .unwrap_or(true)
+/// True when an agent is genuinely running for this session right now.
+fn is_live(_now: SystemTime, meta: &SessionMeta) -> bool {
+    meta.live
 }
 
 // ── rendering ────────────────────────────────────────────────────────────────
@@ -205,6 +208,9 @@ mod tests {
             tokens_out: 0,
             cost: 0.0,
             context_pct: None,
+            project: None,
+            live: false,
+            cwd_exists: true,
         }
     }
 

@@ -153,6 +153,9 @@ impl Adapter for ClaudeAdapter {
                     tokens_out: 0,
                     cost: 0.0,
                     context_pct: None,
+                    project: None,
+                    live: false,
+                    cwd_exists: true,
                 });
             }
         }

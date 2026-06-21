@@ -98,6 +98,9 @@ mod tests {
             tokens_out: 200,
             cost: 0.01,
             context_pct: None,
+            project: None,
+            live: false,
+            cwd_exists: true,
         }
     }
 

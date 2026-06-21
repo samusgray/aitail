@@ -16,12 +16,18 @@ anywhere — aitail only reads the session transcripts already on your disk.
   calls, and tool results, formatted for reading instead of raw JSONL.
 - **Master-detail layout** — a sidebar of sessions (project name, model, tokens, cost,
   relative time, live/idle dot) and a feed pane for the focused session.
+- **Truthful liveness** — the `●` live dot means an agent is *actually running* right
+  now, read from each agent's own process state (Claude `status:busy` + live pid, Codex
+  live pid), not guessed from file mtimes.
+- **Recognizable names** — sessions are named by their **git repo** (worktrees resolve to
+  the main repo), deduped per project, with stale/renamed/dead paths hidden from the
+  default view.
 - **Call-outs** — failed tool results get a red `⚠ ERR` badge and tinted panel; unusually
   large turns get a `⚡` token-spike badge.
 - **Per-session stats** — running token totals, a rough cost estimate, and context-window
   usage in the status bar.
-- **Filtering** — cycle the sidebar between **live** (writing right now), **active**
-  (recent), and **all** sessions.
+- **Filtering** — cycle the sidebar between **live** (an agent running now), **active**
+  (recent, on-disk projects, deduped), and **all** (full history, nothing hidden).
 - **Themes** — `midnight` (GitHub Dark High Contrast) and `daylight` (GitHub Light High
   Contrast); cycle with `t`.
 - **Resilient** — never crashes on malformed/unknown records, tails huge logs without

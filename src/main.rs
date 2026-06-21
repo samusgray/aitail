@@ -4,6 +4,7 @@ mod sources;
 mod pricing;
 mod registry;
 mod highlight;
+mod liveness;
 mod tailer;
 mod app;
 mod ui;

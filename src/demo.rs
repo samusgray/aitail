@@ -52,6 +52,9 @@ fn meta_for(spec: &Spec, now: SystemTime, growth: u64) -> SessionMeta {
         tokens_out,
         cost,
         context_pct,
+        project: Some(spec.id.to_string()),
+        live, // the zero-idle specs are the "running" ones
+        cwd_exists: true,
     }
 }
 
