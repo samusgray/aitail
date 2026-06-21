@@ -154,6 +154,11 @@ mod tests {
             id: id.to_string(), source: Source::Claude, path: PathBuf::from("/tmp/x"),
             cwd: "/tmp".into(), last_modified: SystemTime::now() - Duration::from_secs(secs_ago),
             size: 1,
+            model: None,
+            tokens_in: 0,
+            tokens_out: 0,
+            cost: 0.0,
+            context_pct: None,
         }
     }
 

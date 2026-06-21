@@ -43,6 +43,7 @@ mod tests {
         fn source(&self) -> Source { self.source }
         fn discover(&self) -> Vec<SessionMeta> { self.sessions.clone() }
         fn parse(&self, _l: &str, _s: &SessionId) -> Vec<Record> { vec![] }
+        fn session_stats(&self, _path: &std::path::Path) -> crate::sources::SessionStats { Default::default() }
     }
 
     fn meta(id: &str, source: Source, secs_ago: u64) -> SessionMeta {
@@ -53,6 +54,11 @@ mod tests {
             cwd: "/tmp".to_string(),
             last_modified: SystemTime::now() - Duration::from_secs(secs_ago),
             size: 10,
+            model: None,
+            tokens_in: 0,
+            tokens_out: 0,
+            cost: 0.0,
+            context_pct: None,
         }
     }
 

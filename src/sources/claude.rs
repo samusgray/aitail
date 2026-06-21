@@ -143,6 +143,11 @@ impl Adapter for ClaudeAdapter {
                     cwd: format!("/{cwd}"),
                     last_modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
                     size: meta.len(),
+                    model: None,
+                    tokens_in: 0,
+                    tokens_out: 0,
+                    cost: 0.0,
+                    context_pct: None,
                 });
             }
         }
@@ -199,6 +204,32 @@ impl Adapter for ClaudeAdapter {
                 vec![Record::new(sid.clone(), ts, Event::Unknown { raw_type: other.to_string() })]
             }
         }
+    }
+
+    fn session_stats(&self, path: &std::path::Path) -> crate::sources::SessionStats {
+        let lines = crate::sources::tail_lines(path, 65_536);
+        let mut model: Option<String> = None;
+        let mut tokens_in: u64 = 0;
+        let mut tokens_out: u64 = 0;
+
+        for line in lines {
+            if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                if v.get("type").and_then(Value::as_str) == Some("assistant") {
+                    if let Some(msg) = v.get("message") {
+                        if let Some(m) = msg.get("model").and_then(Value::as_str) {
+                            model = Some(m.to_string());
+                        }
+                        if let Some(usage) = msg.get("usage") {
+                            tokens_in = usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
+                            tokens_out = usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
+                        }
+                    }
+                }
+            }
+        }
+
+        let context_window = model.as_ref().map(|m| crate::pricing::lookup(m).context_window);
+        crate::sources::SessionStats { model, tokens_in, tokens_out, context_window }
     }
 }
 
@@ -267,5 +298,20 @@ mod tests {
     #[test]
     fn garbage_line_yields_nothing() {
         assert!(parse("not json at all").is_empty());
+    }
+
+    #[test]
+    fn session_stats_reads_latest_usage_and_model() {
+        let mut p = std::env::temp_dir();
+        p.push(format!("atail_claude_stats_{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        std::fs::write(&p,
+            "{\"type\":\"assistant\",\"message\":{\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":1000,\"output_tokens\":100}}}\n\
+             {\"type\":\"assistant\",\"message\":{\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":48200,\"output_tokens\":12100}}}\n").unwrap();
+        let s = ClaudeAdapter.session_stats(&p);
+        assert_eq!(s.model.as_deref(), Some("claude-sonnet-4-5"));
+        assert_eq!(s.tokens_in, 48200);  // latest turn's input ≈ context size
+        assert_eq!(s.tokens_out, 12100);
+        std::fs::remove_file(&p).unwrap();
     }
 }

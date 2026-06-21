@@ -70,6 +70,11 @@ impl Adapter for CodexAdapter {
                         cwd: String::new(), // filled from session_meta when tailed
                         last_modified: meta.modified().unwrap_or(std::time::UNIX_EPOCH),
                         size: meta.len(),
+                        model: None,
+                        tokens_in: 0,
+                        tokens_out: 0,
+                        cost: 0.0,
+                        context_pct: None,
                     });
                 }
             }
@@ -181,6 +186,43 @@ impl Adapter for CodexAdapter {
             (_, other) => vec![Record::new(sid.clone(), ts, Event::Unknown { raw_type: other.to_string() })],
         }
     }
+
+    fn session_stats(&self, path: &std::path::Path) -> crate::sources::SessionStats {
+        let lines = crate::sources::tail_lines(path, 65_536);
+        let mut model: Option<String> = None;
+        let mut tokens_in: u64 = 0;
+        let mut tokens_out: u64 = 0;
+        let mut context_window: Option<u64> = None;
+
+        for line in lines {
+            if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                let rtype = v.get("type").and_then(Value::as_str).unwrap_or("");
+                let payload = v.get("payload").cloned().unwrap_or(Value::Null);
+
+                match rtype {
+                    "session_meta" | "turn_context" => {
+                        if let Some(m) = payload.get("model").and_then(Value::as_str) {
+                            model = Some(m.to_string());
+                        }
+                    }
+                    "event_msg" => {
+                        if payload.get("type").and_then(Value::as_str) == Some("token_count") {
+                            if let Some(info) = payload.get("info") {
+                                if let Some(usage) = info.get("total_token_usage") {
+                                    tokens_in = usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
+                                    tokens_out = usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
+                                }
+                                context_window = info.get("model_context_window").and_then(Value::as_u64);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        crate::sources::SessionStats { model, tokens_in, tokens_out, context_window }
+    }
 }
 
 #[cfg(test)]
@@ -272,5 +314,21 @@ mod tests {
     #[test]
     fn garbage_yields_nothing() {
         assert!(parse("xyz").is_empty());
+    }
+
+    #[test]
+    fn session_stats_reads_total_usage_and_model() {
+        let mut p = std::env::temp_dir();
+        p.push(format!("atail_codex_stats_{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        std::fs::write(&p,
+            "{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-5-codex\",\"cwd\":\"/w\"}}\n\
+             {\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"total_token_usage\":{\"input_tokens\":48200,\"output_tokens\":12100},\"model_context_window\":258400}}}\n").unwrap();
+        let s = CodexAdapter.session_stats(&p);
+        assert_eq!(s.model.as_deref(), Some("gpt-5-codex"));
+        assert_eq!(s.tokens_in, 48200);   // Codex stores a cumulative total
+        assert_eq!(s.tokens_out, 12100);
+        assert_eq!(s.context_window, Some(258400));
+        std::fs::remove_file(&p).unwrap();
     }
 }
