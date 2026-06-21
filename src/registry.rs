@@ -68,10 +68,17 @@ pub fn enrich_stats(
             meta.model = Some(model);
         }
 
-        // Identity + truthful liveness.
+        // Truthful liveness, then identity. For a live session prefer the
+        // process's REAL cwd (handles a repo renamed/moved mid-session — the
+        // recorded cwd is frozen at session start).
+        meta.live = liveness.is_live(meta.source, &meta.id);
+        if meta.live {
+            if let Some(real) = liveness.live_cwd(meta.source, &meta.id) {
+                meta.cwd = real.to_string();
+            }
+        }
         meta.project = crate::sources::project_name(&meta.cwd);
         meta.cwd_exists = crate::sources::cwd_exists(&meta.cwd);
-        meta.live = liveness.is_live(meta.source, &meta.id);
     }
 }
 
