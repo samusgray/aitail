@@ -1,0 +1,12 @@
+[package]
+name = "atail"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ratatui = "0.29"
+crossterm = "0.28"
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+anyhow = "1"
