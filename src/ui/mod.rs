@@ -164,8 +164,12 @@ mod tests {
         let content = buf_str(&terminal);
 
         assert!(
-            content.contains("⚡") || content.contains("11.2k"),
-            "feed must show token-spike badge (⚡ or 11.2k); got: {content:?}",
+            content.contains("⚡"),
+            "feed must show token-spike badge ⚡; got: {content:?}",
+        );
+        assert!(
+            content.contains("11.2k"),
+            "feed must show token-spike count 11.2k; got: {content:?}",
         );
     }
 

@@ -4,7 +4,6 @@ use crate::sources::SessionMeta;
 use crate::ui::theme::Theme;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
-    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Paragraph},
     Frame,
@@ -70,27 +69,19 @@ fn session_lines(
     let rt_padded = format!("{pad}{rt}");
 
     let line1 = if selected {
-        let bg = theme.selection_bg;
-        let dot_style = Style::default().fg(dot_base.fg.unwrap()).bg(bg);
         Line::from(vec![
             Span::styled("▌", theme.accent_style()),
-            Span::styled(dot, dot_style),
-            Span::styled(" ", Style::default().bg(bg)),
-            Span::styled(
-                name.clone(),
-                Style::default()
-                    .fg(theme.fg)
-                    .add_modifier(Modifier::BOLD)
-                    .bg(bg),
-            ),
-            Span::styled(rt_padded, Style::default().fg(theme.dim).bg(bg)),
+            Span::styled(dot, theme.selected_dot_style(live)),
+            Span::styled(" ", theme.selection_style()),
+            Span::styled(name.clone(), theme.selected_name_style()),
+            Span::styled(rt_padded, theme.selected_dim_style()),
         ])
     } else {
         Line::from(vec![
             Span::raw(" "),
             Span::styled(dot, dot_base),
             Span::raw(" "),
-            Span::styled(name.clone(), Style::default().fg(theme.fg).add_modifier(Modifier::BOLD)),
+            Span::styled(name.clone(), theme.name_style()),
             Span::styled(rt_padded, theme.dim_style()),
         ])
     };
@@ -106,10 +97,7 @@ fn session_lines(
     let meta_text = format!("  {model_str} · {tok} · {cost_str}");
 
     let line2 = if selected {
-        Line::from(Span::styled(
-            meta_text,
-            Style::default().fg(theme.dim).bg(theme.selection_bg),
-        ))
+        Line::from(Span::styled(meta_text, theme.selected_dim_style()))
     } else {
         Line::from(Span::styled(meta_text, theme.dim_style()))
     };

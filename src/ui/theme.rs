@@ -84,6 +84,26 @@ impl Theme {
     pub fn selection_style(&self) -> Style {
         Style::default().bg(self.selection_bg)
     }
+    /// Unselected session name (bold, normal fg).
+    pub fn name_style(&self) -> Style {
+        Style::default().fg(self.fg).add_modifier(Modifier::BOLD)
+    }
+    /// Selected session name (bold, normal fg, selection_bg).
+    pub fn selected_name_style(&self) -> Style {
+        Style::default()
+            .fg(self.fg)
+            .add_modifier(Modifier::BOLD)
+            .bg(self.selection_bg)
+    }
+    /// Selected secondary / dim text (dim fg, selection_bg).
+    pub fn selected_dim_style(&self) -> Style {
+        Style::default().fg(self.dim).bg(self.selection_bg)
+    }
+    /// Selected status dot: accent if live, dim otherwise; selection_bg.
+    pub fn selected_dot_style(&self, live: bool) -> Style {
+        let fg = if live { self.accent } else { self.dim };
+        Style::default().fg(fg).bg(self.selection_bg)
+    }
 }
 
 pub const THEMES: [Theme; THEME_COUNT] = [
