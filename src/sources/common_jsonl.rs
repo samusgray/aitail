@@ -37,6 +37,7 @@ impl LineTailer {
     pub fn reset(&mut self) {
         self.offset = 0;
         self.partial.clear();
+        self.skip_first_partial = false;
     }
 
     /// Read bytes appended since the last poll, returning complete lines.
@@ -139,6 +140,30 @@ mod tests {
 
         std::fs::write(&path, "x\n").unwrap(); // truncated/rotated
         assert_eq!(tailer.poll().unwrap(), vec!["x"]);
+
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn reset_clears_skip_first_partial() {
+        let path = temp_path("reset_skip");
+        // Write a longer file so offset lands past the start
+        let mut f = std::fs::File::create(&path).unwrap();
+        write!(f, "first line\nsecond line\nthird line\n").unwrap();
+        f.flush().unwrap();
+
+        // Create tailer at tail with small window → offset > 0 and skip_first_partial = true
+        let mut tailer = LineTailer::new_at_tail(path.clone(), 10);
+        // Do NOT poll yet, so skip_first_partial flag stays armed
+
+        // Truncate the file to something shorter than the offset
+        // This will trigger reset() on next poll because len < offset
+        std::fs::write(&path, "alpha\nbeta\n").unwrap();
+
+        // Now poll: the internal reset() should clear skip_first_partial
+        // so the first line "alpha" should be returned, not dropped
+        let lines = tailer.poll().unwrap();
+        assert_eq!(lines, vec!["alpha", "beta"]);
 
         std::fs::remove_file(&path).unwrap();
     }
