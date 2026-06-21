@@ -19,7 +19,7 @@ fn parse_ts(v: &Value) -> Option<i64> {
     iso_to_millis(s)
 }
 
-fn iso_to_millis(s: &str) -> Option<i64> {
+pub(crate) fn iso_to_millis(s: &str) -> Option<i64> {
     // Minimal RFC3339 → epoch millis without external crates.
     // Format: YYYY-MM-DDTHH:MM:SS(.fff)?Z
     let bytes = s.as_bytes();

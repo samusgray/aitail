@@ -1,5 +1,8 @@
 pub mod claude;
+pub mod codex;
 pub mod common_jsonl;
+
+pub(crate) use claude::iso_to_millis as claude_ts;
 
 use crate::event::{Record, SessionId, Source};
 use std::path::PathBuf;
