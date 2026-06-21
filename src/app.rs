@@ -54,11 +54,11 @@ impl AppState {
             .collect()
     }
 
-    pub fn update_sessions(&mut self, sessions: Vec<SessionMeta>) {
+    pub fn update_sessions(&mut self, sessions: Vec<SessionMeta>, now: SystemTime) {
         self.sessions = sessions;
-        let visible_len = self.sessions.len();
-        if self.selected >= visible_len && visible_len > 0 {
-            self.selected = visible_len - 1;
+        let visible_count = self.visible(now).len();
+        if visible_count > 0 && self.selected >= visible_count {
+            self.selected = visible_count - 1;
         }
     }
 
@@ -160,8 +160,8 @@ mod tests {
     #[test]
     fn filter_toggles_between_active_and_all() {
         let mut app = AppState::new();
-        app.update_sessions(vec![meta("fresh", 5), meta("stale", 100_000)]);
         let now = SystemTime::now();
+        app.update_sessions(vec![meta("fresh", 5), meta("stale", 100_000)], now);
         assert_eq!(app.visible(now).len(), 1); // Active hides stale
         app.on_key(KeyCode::Char('h'), now);
         assert_eq!(app.filter, Filter::All);
@@ -179,9 +179,10 @@ mod tests {
     #[test]
     fn enter_focuses_selected_session() {
         let mut app = AppState::new();
-        app.update_sessions(vec![meta("a", 5), meta("b", 6)]);
+        let now = SystemTime::now();
+        app.update_sessions(vec![meta("a", 5), meta("b", 6)], now);
         app.selected = 1;
-        match app.on_key(KeyCode::Enter, SystemTime::now()) {
+        match app.on_key(KeyCode::Enter, now) {
             Action::Focus(m) => assert_eq!(m.id, "b"),
             _ => panic!("expected Focus"),
         }
@@ -205,5 +206,30 @@ mod tests {
         app.ingest(TailEvent::Record(Box::new(rec)));
         assert_eq!((app.tokens_in, app.tokens_out, app.cache_read), (100, 20, 5));
         assert_eq!(app.feed.len(), 1);
+    }
+
+    #[test]
+    fn update_sessions_clamps_selected_to_visible_count() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+
+        // Create sessions: 2 fresh (visible under Active filter), 1 stale (hidden)
+        let sessions = vec![
+            meta("fresh1", 5),
+            meta("fresh2", 10),
+            meta("stale", 100_000),  // stale, hidden by Active filter
+        ];
+
+        app.filter = Filter::Active;
+        // Set selected to 2, which is valid for total sessions (3) but beyond visible (2)
+        app.selected = 2;
+
+        // After update_sessions with Active filter, visible count is 2
+        // so selected should be clamped to 1
+        app.update_sessions(sessions, now);
+
+        let visible_count = app.visible(now).len();
+        assert_eq!(visible_count, 2, "Active filter should hide the stale session");
+        assert_eq!(app.selected, 1, "selected should be clamped to visible_count - 1");
     }
 }
