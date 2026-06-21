@@ -1,4 +1,4 @@
-use crate::app::{AppState, Filter};
+use crate::app::AppState;
 use crate::pricing::short_model;
 use crate::sources::SessionMeta;
 use crate::ui::theme::Theme;
@@ -170,8 +170,7 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect, now: SystemTime) {
     );
 
     // ── footer ───────────────────────────────────────────────────────────────
-    let filter_str = if app.filter == Filter::All { "all" } else { "active" };
-    let left = format!("[a] {filter_str}");
+    let left = format!("[a] {}", app.filter.label());
     let right = format!("{live_count} ● live");
     let gap_len = (width as usize).saturating_sub(left.chars().count() + right.chars().count());
     let gap = " ".repeat(gap_len);

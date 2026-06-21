@@ -1,3 +1,4 @@
+mod demo;
 mod event;
 mod sources;
 mod pricing;
@@ -16,6 +17,10 @@ pub struct Args {
     /// Seconds since last write for a session to count as "active".
     #[arg(long, default_value_t = 14_400)]
     pub active_window_secs: u64,
+
+    /// Run with fake, looping, realtime demo data instead of real logs.
+    #[arg(long)]
+    pub demo: bool,
 }
 
 use crate::app::{Action, AppState};
@@ -64,9 +69,16 @@ fn main() -> anyhow::Result<()> {
     let _guard = TerminalGuard::enter()?;
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
 
-    let adapters = Arc::new(build_adapters());
-    let sessions_rx = registry::spawn(adapters.clone());
-    let (cmd_tx, tail_rx) = tailer::spawn(adapters.clone());
+    // Real log sources, or synthetic demo data behind the same channels.
+    let (sessions_rx, cmd_tx, tail_rx) = if args.demo {
+        let (cmd_tx, tail_rx) = demo::spawn_tailer();
+        (demo::spawn_registry(), cmd_tx, tail_rx)
+    } else {
+        let adapters = Arc::new(build_adapters());
+        let sessions_rx = registry::spawn(adapters.clone());
+        let (cmd_tx, tail_rx) = tailer::spawn(adapters);
+        (sessions_rx, cmd_tx, tail_rx)
+    };
 
     let mut app = AppState::new();
     app.active_window = Duration::from_secs(args.active_window_secs);
@@ -114,5 +126,10 @@ mod tests {
     fn parses_custom_active_window() {
         let args = Args::parse_from(["atail", "--active-window-secs", "60"]);
         assert_eq!(args.active_window_secs, 60);
+    }
+    #[test]
+    fn demo_flag_defaults_off_and_parses() {
+        assert!(!Args::parse_from(["atail"]).demo);
+        assert!(Args::parse_from(["atail", "--demo"]).demo);
     }
 }

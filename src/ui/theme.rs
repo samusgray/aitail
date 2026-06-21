@@ -105,39 +105,39 @@ impl Theme {
 }
 
 pub const THEMES: [Theme; THEME_COUNT] = [
-    // ── midnight (dark, default) ────────────────────────────────────────────────
+    // ── midnight — GitHub Dark High Contrast (Primer) ───────────────────────────
     Theme {
         name: "midnight",
-        bg: Color::Rgb(16, 18, 20),             // near-black
-        fg: Color::Rgb(220, 220, 220),
-        dim: Color::Rgb(110, 115, 120),
-        accent: Color::Rgb(80, 200, 120),       // bright green
-        user: Color::Rgb(90, 160, 240),         // blue
-        assistant: Color::Rgb(80, 200, 120),    // same as accent
-        thinking: Color::Rgb(220, 180, 80),     // yellow
-        tool: Color::Rgb(220, 180, 80),         // yellow
-        error: Color::Rgb(230, 70, 70),         // red
-        spike: Color::Rgb(220, 180, 80),        // yellow
-        border: Color::Rgb(60, 60, 60),         // dark gray
-        border_focus: Color::Rgb(80, 200, 120), // bright green
-        selection_bg: Color::Rgb(24, 64, 38),   // faint green
+        bg: Color::Rgb(10, 12, 16),             // canvas.default   #0a0c10
+        fg: Color::Rgb(240, 243, 246),          // fg.default       #f0f3f6
+        dim: Color::Rgb(158, 167, 179),         // fg.muted         #9ea7b3
+        accent: Color::Rgb(38, 205, 77),        // success.fg       #26cd4d
+        user: Color::Rgb(113, 183, 255),        // accent.fg        #71b7ff
+        assistant: Color::Rgb(38, 205, 77),     // success.fg       #26cd4d
+        thinking: Color::Rgb(240, 183, 47),     // attention.fg     #f0b72f
+        tool: Color::Rgb(240, 183, 47),         // attention.fg     #f0b72f
+        error: Color::Rgb(255, 106, 105),       // danger.fg        #ff6a69
+        spike: Color::Rgb(240, 183, 47),        // attention.fg     #f0b72f
+        border: Color::Rgb(122, 130, 142),      // border.default   #7a828e
+        border_focus: Color::Rgb(38, 205, 77),  // success.fg       #26cd4d
+        selection_bg: Color::Rgb(16, 42, 22),   // success.muted tint
     },
-    // ── daylight (light) ────────────────────────────────────────────────────────
+    // ── daylight — GitHub Light High Contrast (Primer) ──────────────────────────
     Theme {
         name: "daylight",
-        bg: Color::Rgb(250, 249, 246),          // warm white
-        fg: Color::Rgb(38, 40, 44),             // near-black ink
-        dim: Color::Rgb(140, 142, 148),         // gray
-        accent: Color::Rgb(22, 128, 70),        // deep green (readable on white)
-        user: Color::Rgb(36, 90, 200),          // blue
-        assistant: Color::Rgb(22, 128, 70),     // green
-        thinking: Color::Rgb(150, 100, 16),     // amber/brown
-        tool: Color::Rgb(150, 100, 16),         // amber/brown
-        error: Color::Rgb(196, 40, 40),         // red
-        spike: Color::Rgb(166, 110, 8),         // gold
-        border: Color::Rgb(206, 204, 198),      // light gray
-        border_focus: Color::Rgb(22, 128, 70),  // green
-        selection_bg: Color::Rgb(214, 236, 222), // faint green tint
+        bg: Color::Rgb(255, 255, 255),          // canvas.default   #ffffff
+        fg: Color::Rgb(14, 17, 22),             // fg.default       #0e1116
+        dim: Color::Rgb(75, 83, 93),            // fg.muted         #4b535d
+        accent: Color::Rgb(2, 76, 26),          // success.fg       #024c1a
+        user: Color::Rgb(3, 73, 180),           // accent.fg        #0349b4
+        assistant: Color::Rgb(2, 76, 26),       // success.fg       #024c1a
+        thinking: Color::Rgb(116, 69, 0),       // attention.fg     #744500
+        tool: Color::Rgb(116, 69, 0),           // attention.fg     #744500
+        error: Color::Rgb(160, 17, 31),         // danger.fg        #a0111f
+        spike: Color::Rgb(116, 69, 0),          // attention.fg     #744500
+        border: Color::Rgb(110, 119, 129),      // border.default   #6e7781
+        border_focus: Color::Rgb(2, 76, 26),    // success.fg       #024c1a
+        selection_bg: Color::Rgb(218, 251, 225), // success.muted   #dafbe1
     },
 ];
 

@@ -10,7 +10,29 @@ use std::time::{Duration, SystemTime};
 const FEED_CAP: usize = 2000;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Filter { Active, All }
+pub enum Filter { Live, Active, All }
+
+/// A session counts as "live" when written within this window.
+pub const LIVE_WINDOW: Duration = Duration::from_secs(60);
+
+impl Filter {
+    /// Short label for the sidebar footer.
+    pub fn label(self) -> &'static str {
+        match self {
+            Filter::Live => "live",
+            Filter::Active => "active",
+            Filter::All => "all",
+        }
+    }
+    /// Cycle order on the `a` key: live → active → all → live.
+    fn next(self) -> Filter {
+        match self {
+            Filter::Live => Filter::Active,
+            Filter::Active => Filter::All,
+            Filter::All => Filter::Live,
+        }
+    }
+}
 
 pub enum Action { None, Quit, Focus(SessionMeta) }
 
@@ -64,7 +86,11 @@ impl AppState {
     pub fn visible(&self, now: SystemTime) -> Vec<&SessionMeta> {
         self.sessions
             .iter()
-            .filter(|s| self.filter == Filter::All || is_active(s, now, self.active_window))
+            .filter(|s| match self.filter {
+                Filter::All => true,
+                Filter::Active => is_active(s, now, self.active_window),
+                Filter::Live => is_active(s, now, LIVE_WINDOW),
+            })
             .collect()
     }
 
@@ -80,14 +106,7 @@ impl AppState {
         let count = self.visible(now).len();
         match key {
             KeyCode::Char('q') | KeyCode::Esc => return Action::Quit,
-            KeyCode::Char('a') => {
-                // Toggle between active-only and all sessions.
-                self.filter = if self.filter == Filter::Active {
-                    Filter::All
-                } else {
-                    Filter::Active
-                };
-            }
+            KeyCode::Char('a') => self.filter = self.filter.next(),
             KeyCode::Char('h') => self.filter = Filter::All,
             KeyCode::Char('d') => self.show_digest = !self.show_digest,
             KeyCode::Char('t') => {
@@ -229,14 +248,30 @@ mod tests {
     }
 
     #[test]
-    fn filter_toggles_between_active_and_all() {
+    fn filter_a_cycles_live_active_all() {
         let mut app = AppState::new();
         let now = SystemTime::now();
-        app.update_sessions(vec![meta("fresh", 5), meta("stale", 100_000)], now);
-        assert_eq!(app.visible(now).len(), 1); // Active hides stale
-        app.on_key(KeyCode::Char('h'), now);
-        assert_eq!(app.filter, Filter::All);
+        // live (5s) = live + active; recent (600s) = active only; stale = neither.
+        app.update_sessions(
+            vec![meta("live", 5), meta("recent", 600), meta("stale", 100_000)],
+            now,
+        );
+
+        // Default Active: hides only the stale one.
+        assert_eq!(app.filter, Filter::Active);
         assert_eq!(app.visible(now).len(), 2);
+
+        // a → All (everything).
+        app.on_key(KeyCode::Char('a'), now);
+        assert_eq!(app.filter, Filter::All);
+        assert_eq!(app.visible(now).len(), 3);
+
+        // a → Live (only the <60s session).
+        app.on_key(KeyCode::Char('a'), now);
+        assert_eq!(app.filter, Filter::Live);
+        assert_eq!(app.visible(now).len(), 1);
+
+        // a → back to Active.
         app.on_key(KeyCode::Char('a'), now);
         assert_eq!(app.filter, Filter::Active);
     }
