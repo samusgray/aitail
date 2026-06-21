@@ -42,18 +42,25 @@ nothing for it.
 
 Requires a [Rust toolchain](https://rustup.rs) (edition 2021).
 
+From this repo:
+
 ```bash
-git clone <your-fork-url> aitail
-cd aitail
-cargo build --release
-# binary at ./target/release/aitail
+./scripts/install.sh
 ```
 
-Install it on your `PATH`:
+By default, this builds the release binary and installs it to `~/.local/bin/aitail`.
+
+Choose another install directory:
 
 ```bash
-cargo install --path .
-aitail
+AITAIL_INSTALL_DIR=/some/bin ./scripts/install.sh
+```
+
+Or build/install manually:
+
+```bash
+cargo build --release        # binary at ./target/release/aitail
+cargo install --path .       # installs aitail onto your cargo PATH
 ```
 
 ## Usage
