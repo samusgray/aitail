@@ -38,7 +38,7 @@ impl Highlighter {
         let mut v: Vec<u64> = self.recent_totals.iter().copied().collect();
         v.sort_unstable();
         let mid = v.len() / 2;
-        if v.len() % 2 == 0 {
+        if v.len().is_multiple_of(2) {
             (v[mid - 1] + v[mid]) as f64 / 2.0
         } else {
             v[mid] as f64

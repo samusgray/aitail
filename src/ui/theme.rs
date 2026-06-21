@@ -11,7 +11,6 @@ pub struct Theme {
     pub assistant: Color,
     pub thinking: Color,
     pub tool: Color,
-    pub ok: Color,
     pub error: Color,
     pub spike: Color,
     pub border: Color,
@@ -20,10 +19,6 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// Normal foreground text.
-    pub fn normal_style(&self) -> Style {
-        Style::default().fg(self.fg)
-    }
     /// Dimmed / secondary text.
     pub fn dim_style(&self) -> Style {
         Style::default().fg(self.dim)
@@ -35,10 +30,6 @@ impl Theme {
     /// Accent + bold.
     pub fn accent_bold_style(&self) -> Style {
         Style::default().fg(self.accent).add_modifier(Modifier::BOLD)
-    }
-    /// Normal bold.
-    pub fn bold_style(&self) -> Style {
-        Style::default().fg(self.fg).add_modifier(Modifier::BOLD)
     }
     /// User message glyph / label.
     pub fn user_style(&self) -> Style {
@@ -59,10 +50,6 @@ impl Theme {
     /// Tool glyph / label.
     pub fn tool_style(&self) -> Style {
         Style::default().fg(self.tool)
-    }
-    /// OK / success.
-    pub fn ok_style(&self) -> Style {
-        Style::default().fg(self.ok)
     }
     /// Error text.
     pub fn error_style(&self) -> Style {
@@ -117,7 +104,6 @@ pub const THEMES: [Theme; THEME_COUNT] = [
         assistant: Color::Rgb(80, 200, 120),    // same as accent
         thinking: Color::Rgb(220, 180, 80),     // yellow
         tool: Color::Rgb(220, 180, 80),         // yellow
-        ok: Color::Rgb(80, 200, 120),           // green
         error: Color::Rgb(230, 70, 70),         // red
         spike: Color::Rgb(220, 180, 80),        // yellow
         border: Color::Rgb(60, 60, 60),         // dark gray
@@ -134,7 +120,6 @@ pub const THEMES: [Theme; THEME_COUNT] = [
         assistant: Color::Rgb(180, 80, 40),     // orange
         thinking: Color::Rgb(160, 100, 20),     // amber
         tool: Color::Rgb(160, 100, 20),         // amber
-        ok: Color::Rgb(60, 140, 60),            // green
         error: Color::Rgb(200, 40, 40),         // red
         spike: Color::Rgb(180, 140, 20),        // gold
         border: Color::Rgb(180, 160, 140),      // warm gray

@@ -11,6 +11,8 @@ pub struct LineTailer {
 }
 
 impl LineTailer {
+    // reserved: from-start tailing (replay); currently exercised by tests.
+    #[allow(dead_code)]
     pub fn new(path: PathBuf) -> Self {
         LineTailer { path, offset: 0, partial: String::new(), skip_first_partial: false }
     }

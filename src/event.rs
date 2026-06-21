@@ -6,23 +6,18 @@ pub enum Source {
     Codex,
 }
 
-impl Source {
-    pub fn label(self) -> &'static str {
-        match self {
-            Source::Claude => "claude",
-            Source::Codex => "codex",
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 pub enum Event {
     UserMessage { text: String },
-    Assistant { text: String, model: String },
+    // `model` reserved: parsed per assistant turn, not yet surfaced in the feed.
+    Assistant { text: String, #[allow(dead_code)] model: String },
     Thinking { text: String },
-    ToolCall { id: String, name: String, summary: String },
-    ToolResult { id: String, ok: bool, summary: String, detail: String },
+    // `id` reserved: for correlating a tool call with its result.
+    ToolCall { #[allow(dead_code)] id: String, name: String, summary: String },
+    ToolResult { #[allow(dead_code)] id: String, ok: bool, #[allow(dead_code)] summary: String, detail: String },
     Usage { input: u64, output: u64, cache_read: u64 },
+    // reserved: internal session header; carried through but not rendered in the feed.
+    #[allow(dead_code)]
     SessionMeta { cwd: String, model: String, source: Source },
     Unknown { raw_type: String },
 }
@@ -37,7 +32,9 @@ pub enum Annotation {
 
 #[derive(Clone, Debug)]
 pub struct Record {
+    #[allow(dead_code)] // reserved: event timestamp, for future time-axis features
     pub ts: Option<i64>,
+    #[allow(dead_code)] // reserved: owning session id, for cross-session features
     pub session_id: SessionId,
     pub kind: Event,
     pub annotations: Vec<Annotation>,
@@ -55,7 +52,7 @@ pub fn truncate_detail(s: &str, max_lines: usize, max_bytes: usize) -> String {
     let mut out = String::new();
     for (i, line) in s.lines().enumerate() {
         if i >= max_lines || out.len() + line.len() > max_bytes {
-            out.push_str("…");
+            out.push('…');
             break;
         }
         if i > 0 { out.push('\n'); }

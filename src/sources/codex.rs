@@ -212,15 +212,15 @@ impl Adapter for CodexAdapter {
                             model = Some(m.to_string());
                         }
                     }
-                    "event_msg" => {
-                        if payload.get("type").and_then(Value::as_str) == Some("token_count") {
-                            if let Some(info) = payload.get("info") {
-                                if let Some(usage) = info.get("total_token_usage") {
-                                    tokens_in = usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
-                                    tokens_out = usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
-                                }
-                                context_window = info.get("model_context_window").and_then(Value::as_u64);
+                    "event_msg"
+                        if payload.get("type").and_then(Value::as_str) == Some("token_count") =>
+                    {
+                        if let Some(info) = payload.get("info") {
+                            if let Some(usage) = info.get("total_token_usage") {
+                                tokens_in = usage.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
+                                tokens_out = usage.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
                             }
+                            context_window = info.get("model_context_window").and_then(Value::as_u64);
                         }
                     }
                     _ => {}

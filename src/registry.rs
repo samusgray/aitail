@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 pub fn discover_all(adapters: &[Box<dyn Adapter>]) -> Vec<SessionMeta> {
     let mut all: Vec<SessionMeta> =
         adapters.iter().flat_map(|a| a.discover()).collect();
-    all.sort_by(|a, b| b.last_modified.cmp(&a.last_modified));
+    all.sort_by_key(|m| std::cmp::Reverse(m.last_modified));
     all
 }
 
@@ -53,8 +53,8 @@ pub fn enrich_stats(
             let ctx = stats
                 .context_window
                 .unwrap_or_else(|| crate::pricing::lookup(&model).context_window);
-            if ctx > 0 {
-                meta.context_pct = Some((stats.tokens_in * 100 / ctx).min(100) as u8);
+            if let Some(pct) = (stats.tokens_in * 100).checked_div(ctx) {
+                meta.context_pct = Some(pct.min(100) as u8);
             }
             meta.cost = crate::pricing::cost(stats.tokens_in, stats.tokens_out, &model);
             meta.model = Some(model);

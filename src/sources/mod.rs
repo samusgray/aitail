@@ -13,8 +13,10 @@ pub struct SessionMeta {
     pub id: SessionId,
     pub source: Source,
     pub path: PathBuf,
+    #[allow(dead_code)] // reserved: working directory, for future grouping/display
     pub cwd: String,
     pub last_modified: SystemTime,
+    #[allow(dead_code)] // reserved: file size, for future display
     pub size: u64,
     pub model: Option<String>,
     pub tokens_in: u64,
