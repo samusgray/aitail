@@ -8,22 +8,7 @@ token-spike call-outs, and themes.
 Built with [ratatui](https://ratatui.rs). No agent is contacted and nothing is sent
 anywhere — aitail only reads the session transcripts already on your disk.
 
-```
-┌─ Sessions ───────────────┬─ aitail ──────────────────────────────────────────────┐
-│ ● api-gateway       2s   │  api-gateway  claude-sonnet-4-5 · claude-code         │
-│   sonnet-4.5 · 48.2k ·…  │  › you   refactor the auth middleware                 │
-│ ● web-dashboard     16s  │  ✻ thinking  I'll start by reading the token check…   │
-│   sonnet-4.5 · 31.7k ·…  │  ⚙ Grep  "verifyToken(" · 3 matches                   │
-│ ○ auth-service      4m   │  ⚙ Edit  src/middleware/auth.ts                       │
-│   gpt-5 · 92.1k · $1.42  │  ↳ Applied 1 edit · +6 -3                             │
-│ …                        │  ⚙ Bash  npm run test:auth                            │
-│ [a] active      3 ● live │  ↳ ✗ exit 101 — 2 failed                       ⚠ ERR  │
-└──────────────────────────┴──────────────────────────────────────────────────────┘
- ↑↓ select  ⏎ focus  j/k scroll  a filter  t theme   tokens ↑48.2k ↓12.1k ctx 71% ~$0.34
-```
-
-Not sure what it looks like with live data? Run `aitail --demo` — it streams a fake but
-realistic set of sessions so you can try the whole UI without any real logs.
+<img width="1694" height="1026" alt="Screenshot 2026-06-21 at 3 42 34 AM" src="https://github.com/user-attachments/assets/1e024870-44a9-4c9d-b852-c653e435f26c" />
 
 ## Features
 
