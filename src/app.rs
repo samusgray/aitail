@@ -1,0 +1,311 @@
+use crate::event::{Event, Record, Source};
+use crate::registry::is_active;
+use crate::sources::SessionMeta;
+use crate::tailer::TailEvent;
+use crossterm::event::KeyCode;
+use std::time::{Duration, SystemTime};
+
+/// Maximum number of feed records retained in memory; older records are dropped
+/// from the front so tailing a huge log never grows unbounded.
+const FEED_CAP: usize = 2000;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Filter { Active, All }
+
+pub enum Action { None, Quit, Focus(SessionMeta) }
+
+pub struct AppState {
+    pub sessions: Vec<SessionMeta>,
+    pub selected: usize,
+    pub focused: Option<String>,
+    pub feed: Vec<Record>,
+    pub scroll: usize,
+    pub follow: bool,
+    pub filter: Filter,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    pub cache_read: u64,
+    pub show_digest: bool,
+    pub theme_idx: usize,
+    pub context_pct: Option<u8>,
+    pub focused_model: Option<String>,
+    pub focused_source: Option<Source>,
+    pub active_window: Duration,
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        AppState {
+            sessions: Vec::new(),
+            selected: 0,
+            focused: None,
+            feed: Vec::new(),
+            scroll: 0,
+            follow: true,
+            filter: Filter::Active,
+            tokens_in: 0,
+            tokens_out: 0,
+            cache_read: 0,
+            show_digest: false,
+            theme_idx: 0,
+            context_pct: None,
+            focused_model: None,
+            focused_source: None,
+            active_window: Duration::from_secs(4 * 3600),
+        }
+    }
+
+    /// Sessions to show given the current filter, most-recent first (the
+    /// incoming list is already sorted by the registry).
+    pub fn visible(&self, now: SystemTime) -> Vec<&SessionMeta> {
+        self.sessions
+            .iter()
+            .filter(|s| self.filter == Filter::All || is_active(s, now, self.active_window))
+            .collect()
+    }
+
+    pub fn update_sessions(&mut self, sessions: Vec<SessionMeta>, now: SystemTime) {
+        self.sessions = sessions;
+        let visible_count = self.visible(now).len();
+        if visible_count > 0 && self.selected >= visible_count {
+            self.selected = visible_count - 1;
+        }
+    }
+
+    pub fn on_key(&mut self, key: KeyCode, now: SystemTime) -> Action {
+        let count = self.visible(now).len();
+        match key {
+            KeyCode::Char('q') | KeyCode::Esc => return Action::Quit,
+            KeyCode::Char('a') => self.filter = Filter::Active,
+            KeyCode::Char('h') => self.filter = Filter::All,
+            KeyCode::Char('d') => self.show_digest = !self.show_digest,
+            KeyCode::Char('t') => {
+                self.theme_idx = (self.theme_idx + 1) % crate::ui::theme::THEME_COUNT;
+            }
+            KeyCode::Up => self.selected = self.selected.saturating_sub(1),
+            KeyCode::Down => {
+                if count > 0 && self.selected + 1 < count {
+                    self.selected += 1;
+                }
+            }
+            KeyCode::Char(' ') => {
+                self.follow = false;
+                self.scroll = self.scroll.saturating_add(10);
+            }
+            KeyCode::Char('n') => self.jump_flagged(now, true),
+            KeyCode::Char('N') => self.jump_flagged(now, false),
+            KeyCode::Enter => {
+                let visible = self.visible(now);
+                if let Some(meta) = visible.get(self.selected).copied().cloned() {
+                    self.focused = Some(meta.id.clone());
+                    self.follow = true;
+                    self.scroll = 0;
+                    return Action::Focus(meta);
+                }
+            }
+            _ => {}
+        }
+        Action::None
+    }
+
+    fn jump_flagged(&mut self, _now: SystemTime, forward: bool) {
+        self.follow = false;
+        let flagged: Vec<usize> = self
+            .feed
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| !r.annotations.is_empty())
+            .map(|(i, _)| i)
+            .collect();
+        if flagged.is_empty() {
+            return;
+        }
+        let next = if forward {
+            flagged.iter().find(|&&i| i > self.scroll).copied()
+        } else {
+            flagged.iter().rev().find(|&&i| i < self.scroll).copied()
+        };
+        if let Some(i) = next {
+            self.scroll = i;
+        }
+    }
+
+    pub fn ingest(&mut self, ev: TailEvent) {
+        match ev {
+            TailEvent::Cleared => {
+                self.feed.clear();
+                self.scroll = 0;
+                self.follow = true;
+                self.tokens_in = 0;
+                self.tokens_out = 0;
+                self.cache_read = 0;
+            }
+            TailEvent::Record(rec) => {
+                if let Event::Usage { input, output, cache_read } = &rec.kind {
+                    self.tokens_in += input;
+                    self.tokens_out += output;
+                    self.cache_read += cache_read;
+                    let input_val = *input;
+                    let focused_model = self.focused_model.clone();
+                    if let Some(model) = focused_model {
+                        let ctx_window = crate::pricing::lookup(&model).context_window;
+                        let pct = (input_val * 100 / ctx_window).min(100) as u8;
+                        self.context_pct = Some(pct);
+                    }
+                }
+                self.feed.push(*rec);
+                if self.feed.len() > FEED_CAP {
+                    let dropped = self.feed.len() - FEED_CAP;
+                    self.feed.drain(..dropped);
+                    if !self.follow {
+                        // Keep the viewport anchored on the same record.
+                        self.scroll = self.scroll.saturating_sub(dropped);
+                    }
+                }
+                if self.follow {
+                    self.scroll = self.feed.len().saturating_sub(1);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    fn meta(id: &str, secs_ago: u64) -> SessionMeta {
+        SessionMeta {
+            id: id.to_string(), source: Source::Claude, path: PathBuf::from("/tmp/x"),
+            cwd: "/tmp".into(), last_modified: SystemTime::now() - Duration::from_secs(secs_ago),
+            size: 1,
+            model: None,
+            tokens_in: 0,
+            tokens_out: 0,
+            cost: 0.0,
+            context_pct: None,
+        }
+    }
+
+    #[test]
+    fn filter_toggles_between_active_and_all() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        app.update_sessions(vec![meta("fresh", 5), meta("stale", 100_000)], now);
+        assert_eq!(app.visible(now).len(), 1); // Active hides stale
+        app.on_key(KeyCode::Char('h'), now);
+        assert_eq!(app.filter, Filter::All);
+        assert_eq!(app.visible(now).len(), 2);
+        app.on_key(KeyCode::Char('a'), now);
+        assert_eq!(app.filter, Filter::Active);
+    }
+
+    #[test]
+    fn quit_key_returns_quit() {
+        let mut app = AppState::new();
+        assert!(matches!(app.on_key(KeyCode::Char('q'), SystemTime::now()), Action::Quit));
+    }
+
+    #[test]
+    fn enter_focuses_selected_session() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        app.update_sessions(vec![meta("a", 5), meta("b", 6)], now);
+        app.selected = 1;
+        match app.on_key(KeyCode::Enter, now) {
+            Action::Focus(m) => assert_eq!(m.id, "b"),
+            _ => panic!("expected Focus"),
+        }
+        assert_eq!(app.focused.as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn cleared_event_resets_feed_and_tokens() {
+        let mut app = AppState::new();
+        app.tokens_in = 99;
+        app.feed.push(Record::new("s".into(), None, Event::Unknown { raw_type: "x".into() }));
+        app.ingest(TailEvent::Cleared);
+        assert!(app.feed.is_empty());
+        assert_eq!(app.tokens_in, 0);
+    }
+
+    #[test]
+    fn usage_records_accumulate_token_totals() {
+        let mut app = AppState::new();
+        let rec = Record::new("s".into(), None, Event::Usage { input: 100, output: 20, cache_read: 5 });
+        app.ingest(TailEvent::Record(Box::new(rec)));
+        assert_eq!((app.tokens_in, app.tokens_out, app.cache_read), (100, 20, 5));
+        assert_eq!(app.feed.len(), 1);
+    }
+
+    #[test]
+    fn active_window_field_controls_visibility() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        app.update_sessions(vec![meta("s", 100)], now);
+
+        app.active_window = Duration::from_secs(60);
+        assert_eq!(app.visible(now).len(), 0, "100s-old session hidden by 60s window");
+
+        app.active_window = Duration::from_secs(3600);
+        assert_eq!(app.visible(now).len(), 1, "widened window makes it visible");
+    }
+
+    #[test]
+    fn feed_is_bounded() {
+        let mut app = AppState::new();
+        for i in 0..(FEED_CAP + 50) {
+            let rec = Record::new(
+                "s".into(),
+                None,
+                Event::Unknown { raw_type: format!("t{i}") },
+            );
+            app.ingest(TailEvent::Record(Box::new(rec)));
+        }
+        assert_eq!(app.feed.len(), FEED_CAP);
+    }
+
+    #[test]
+    fn t_key_cycles_theme() {
+        let mut app = AppState::new();
+        assert_eq!(app.theme_idx, 0);
+        app.on_key(KeyCode::Char('t'), SystemTime::now());
+        assert_eq!(app.theme_idx, 1 % crate::ui::theme::THEME_COUNT);
+    }
+
+    #[test]
+    fn usage_updates_context_pct_from_focused_model() {
+        let mut app = AppState::new();
+        app.focused_model = Some("claude-sonnet-4-5".to_string()); // 200k window
+        let rec = Record::new("s".into(), None, Event::Usage { input: 100_000, output: 0, cache_read: 0 });
+        app.ingest(TailEvent::Record(Box::new(rec)));
+        assert_eq!(app.context_pct, Some(50)); // 100k / 200k
+    }
+
+    #[test]
+    fn update_sessions_clamps_selected_to_visible_count() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+
+        // Create sessions: 2 fresh (visible under Active filter), 1 stale (hidden)
+        let sessions = vec![
+            meta("fresh1", 5),
+            meta("fresh2", 10),
+            meta("stale", 100_000),  // stale, hidden by Active filter
+        ];
+
+        app.filter = Filter::Active;
+        // Set selected to 2, which is valid for total sessions (3) but beyond visible (2)
+        app.selected = 2;
+
+        // After update_sessions with Active filter, visible count is 2
+        // so selected should be clamped to 1
+        app.update_sessions(sessions, now);
+
+        let visible_count = app.visible(now).len();
+        assert_eq!(visible_count, 2, "Active filter should hide the stale session");
+        assert_eq!(app.selected, 1, "selected should be clamped to visible_count - 1");
+    }
+}
