@@ -153,6 +153,12 @@ pub fn feed_rows(rec: &Record, theme: &Theme) -> Vec<Line<'static>> {
     }
 }
 
+/// Number of display lines a record occupies in the feed. Theme-independent
+/// (styling never changes the line count), so used for scroll math in `app`.
+pub fn record_line_count(rec: &Record) -> usize {
+    feed_rows(rec, super::theme::theme(0)).len()
+}
+
 // ── pane renderer ─────────────────────────────────────────────────────────────
 
 /// Render the feed pane into `area`.
@@ -168,7 +174,8 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect) {
 
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
-        .border_style(border_style);
+        .border_style(border_style)
+        .style(theme.bg_style());
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -195,7 +202,10 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect) {
                 theme.dim_style(),
             ),
         ]);
-        f.render_widget(Paragraph::new(vec![header_line]), header_area);
+        f.render_widget(
+            Paragraph::new(vec![header_line]).style(theme.base_style()),
+            header_area,
+        );
     }
 
     // ── feed content ─────────────────────────────────────────────────────────
@@ -213,33 +223,35 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect) {
         lines.push(line1);
         lines.push(line2);
         f.render_widget(
-            Paragraph::new(lines).alignment(Alignment::Center),
+            Paragraph::new(lines)
+                .style(theme.base_style())
+                .alignment(Alignment::Center),
             content_area,
         );
     } else if !app.feed.is_empty() {
-        // Collect all lines, tracking line index for each record boundary
+        // Flatten every record into display lines. `app.scroll` is a line offset
+        // (top visible line), so scrolling is responsive 1:1 with j/k.
         let mut all_lines: Vec<Line<'static>> = Vec::new();
-        let mut scroll_line = 0usize;
-        let scroll_rec = app.scroll.min(app.feed.len() - 1);
-
-        for (i, rec) in app.feed.iter().enumerate() {
-            let rows = feed_rows(rec, theme);
-            if i < scroll_rec {
-                scroll_line += rows.len();
-            }
-            all_lines.extend(rows);
+        for rec in app.feed.iter() {
+            all_lines.extend(feed_rows(rec, theme));
         }
 
-        // Offset so the scrolled record starts visible; clamp to show as much
-        // content as possible.
         let h = content_area.height as usize;
         let total = all_lines.len();
-        let ideal = scroll_line;
         let max_start = total.saturating_sub(h);
-        let start = ideal.min(max_start) as u16;
+        // Report the max scroll back to app state so key handling can clamp.
+        app.max_scroll.set(max_start);
+
+        let start = if app.follow {
+            max_start
+        } else {
+            app.scroll.min(max_start)
+        } as u16;
 
         f.render_widget(
-            Paragraph::new(all_lines).scroll((start, 0)),
+            Paragraph::new(all_lines)
+                .style(theme.base_style())
+                .scroll((start, 0)),
             content_area,
         );
     }

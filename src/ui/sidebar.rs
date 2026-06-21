@@ -123,7 +123,8 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect, now: SystemTime) {
 
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
-        .border_style(theme.border_style());
+        .border_style(theme.border_style())
+        .style(theme.bg_style());
     let inner = block.inner(area);
     f.render_widget(block, area);
 
@@ -162,7 +163,9 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect, now: SystemTime) {
     offset = offset.min(total.saturating_sub(h));
 
     f.render_widget(
-        Paragraph::new(lines).scroll((offset as u16, 0)),
+        Paragraph::new(lines)
+            .style(theme.base_style())
+            .scroll((offset as u16, 0)),
         content_area,
     );
 
@@ -178,7 +181,10 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect, now: SystemTime) {
         Span::raw(gap),
         Span::styled(right, theme.accent_style()),
     ]);
-    f.render_widget(Paragraph::new(vec![footer_line]), footer_area);
+    f.render_widget(
+        Paragraph::new(vec![footer_line]).style(theme.base_style()),
+        footer_area,
+    );
 }
 
 #[cfg(test)]

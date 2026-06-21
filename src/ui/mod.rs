@@ -17,6 +17,13 @@ pub fn render(f: &mut Frame, app: &AppState, now: SystemTime) {
     let th = theme::theme(app.theme_idx);
     let full_area = f.area();
 
+    // Paint the whole frame with the theme background first, so light themes
+    // render light and gaps between panes carry the theme colour.
+    f.render_widget(
+        ratatui::widgets::Block::default().style(th.bg_style()),
+        full_area,
+    );
+
     // Vertical split: main content + 1-line status bar
     let [main_area, status_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(full_area);
@@ -59,7 +66,10 @@ pub fn render(f: &mut Frame, app: &AppState, now: SystemTime) {
         Span::raw(gap),
         Span::styled(right_str, th.dim_style()),
     ]);
-    f.render_widget(Paragraph::new(vec![status_line]), status_area);
+    f.render_widget(
+        Paragraph::new(vec![status_line]).style(th.base_style()),
+        status_area,
+    );
 }
 
 // ── smoke tests ───────────────────────────────────────────────────────────────
@@ -136,6 +146,24 @@ mod tests {
         assert!(content.contains("api-gateway"), "sidebar must show session name");
         assert!(content.contains("SESSIONS"), "sidebar must show header");
         assert!(content.contains("ERR"), "feed must show ERR badge");
+    }
+
+    #[test]
+    fn daylight_theme_paints_light_background() {
+        let mut app = AppState::new();
+        app.theme_idx = 1; // daylight
+        let backend = TestBackend::new(80, 20);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| render(f, &app, SystemTime::now())).unwrap();
+        let buf = terminal.backend().buffer();
+        // Every cell should carry the theme background, not the terminal default.
+        let light = theme::theme(1).bg;
+        assert_eq!(buf[(0, 0)].bg, light, "top-left cell must use the theme bg");
+        assert_eq!(
+            buf[(40, 10)].bg,
+            light,
+            "interior cell must use the theme bg"
+        );
     }
 
     // ── test 2 ───────────────────────────────────────────────────────────────

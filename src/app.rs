@@ -31,6 +31,9 @@ pub struct AppState {
     pub focused_model: Option<String>,
     pub focused_source: Option<Source>,
     pub active_window: Duration,
+    /// Max scroll offset (in lines) from the last feed render; lets key handling
+    /// clamp scrolling without knowing the viewport height itself.
+    pub max_scroll: std::cell::Cell<usize>,
 }
 
 impl AppState {
@@ -52,6 +55,7 @@ impl AppState {
             focused_model: None,
             focused_source: None,
             active_window: Duration::from_secs(4 * 3600),
+            max_scroll: std::cell::Cell::new(0),
         }
     }
 
@@ -76,7 +80,14 @@ impl AppState {
         let count = self.visible(now).len();
         match key {
             KeyCode::Char('q') | KeyCode::Esc => return Action::Quit,
-            KeyCode::Char('a') => self.filter = Filter::Active,
+            KeyCode::Char('a') => {
+                // Toggle between active-only and all sessions.
+                self.filter = if self.filter == Filter::Active {
+                    Filter::All
+                } else {
+                    Filter::Active
+                };
+            }
             KeyCode::Char('h') => self.filter = Filter::All,
             KeyCode::Char('d') => self.show_digest = !self.show_digest,
             KeyCode::Char('t') => {
@@ -100,7 +111,7 @@ impl AppState {
             }
             KeyCode::End | KeyCode::Char('G') => {
                 self.follow = true;
-                self.scroll = self.feed.len().saturating_sub(1);
+                self.scroll = self.max_scroll.get();
             }
             KeyCode::Char('n') => self.jump_flagged(now, true),
             KeyCode::Char('N') => self.jump_flagged(now, false),
@@ -118,39 +129,39 @@ impl AppState {
         Action::None
     }
 
-    /// Scroll the focused feed by `delta` records (negative = up). Scrolling up
-    /// detaches follow mode; reaching the last record re-enables it so new
-    /// records keep streaming into view.
+    /// Scroll the focused feed by `delta` lines (negative = up). Scrolling up
+    /// detaches follow mode; reaching the last line re-enables it so new records
+    /// keep streaming into view. Clamped to the max offset reported by the last
+    /// render.
     fn scroll_feed(&mut self, delta: i64) {
-        if self.feed.is_empty() {
-            return;
-        }
-        let max = self.feed.len() - 1;
-        let cur = self.scroll.min(max) as i64;
-        let next = (cur + delta).clamp(0, max as i64) as usize;
+        let max = self.max_scroll.get();
+        let base = if self.follow { max } else { self.scroll.min(max) };
+        let next = (base as i64 + delta).clamp(0, max as i64) as usize;
         self.scroll = next;
         self.follow = next >= max;
     }
 
     fn jump_flagged(&mut self, _now: SystemTime, forward: bool) {
         self.follow = false;
+        // Line offset of each record, paired with whether it carries an annotation.
+        let mut acc = 0usize;
         let flagged: Vec<usize> = self
             .feed
             .iter()
-            .enumerate()
-            .filter(|(_, r)| !r.annotations.is_empty())
-            .map(|(i, _)| i)
+            .filter_map(|r| {
+                let off = acc;
+                acc += crate::ui::feed::record_line_count(r);
+                (!r.annotations.is_empty()).then_some(off)
+            })
             .collect();
-        if flagged.is_empty() {
-            return;
-        }
-        let next = if forward {
-            flagged.iter().find(|&&i| i > self.scroll).copied()
+        let cur = self.scroll;
+        let target = if forward {
+            flagged.iter().find(|&&off| off > cur).copied()
         } else {
-            flagged.iter().rev().find(|&&i| i < self.scroll).copied()
+            flagged.iter().rev().find(|&&off| off < cur).copied()
         };
-        if let Some(i) = next {
-            self.scroll = i;
+        if let Some(off) = target {
+            self.scroll = off.min(self.max_scroll.get());
         }
     }
 
@@ -160,6 +171,7 @@ impl AppState {
                 self.feed.clear();
                 self.scroll = 0;
                 self.follow = true;
+                self.max_scroll.set(0);
                 self.tokens_in = 0;
                 self.tokens_out = 0;
                 self.cache_read = 0;
@@ -180,15 +192,18 @@ impl AppState {
                 self.feed.push(*rec);
                 if self.feed.len() > FEED_CAP {
                     let dropped = self.feed.len() - FEED_CAP;
+                    // Lines removed from the top, so the viewport offset shifts up.
+                    let lines_dropped: usize = self.feed[..dropped]
+                        .iter()
+                        .map(crate::ui::feed::record_line_count)
+                        .sum();
                     self.feed.drain(..dropped);
                     if !self.follow {
-                        // Keep the viewport anchored on the same record.
-                        self.scroll = self.scroll.saturating_sub(dropped);
+                        self.scroll = self.scroll.saturating_sub(lines_dropped);
                     }
                 }
-                if self.follow {
-                    self.scroll = self.feed.len().saturating_sub(1);
-                }
+                // In follow mode the renderer pins to the bottom; `scroll` is only
+                // consulted when the user has scrolled up (follow == false).
             }
         }
     }
@@ -337,27 +352,28 @@ mod tests {
     fn feed_scroll_keys_move_and_toggle_follow() {
         let mut app = AppState::new();
         let now = SystemTime::now();
-        for i in 0..10 {
-            let rec = Record::new("s".into(), None, Event::Unknown { raw_type: format!("t{i}") });
-            app.ingest(TailEvent::Record(Box::new(rec)));
-        }
-        // Follow mode pins the view to the last record.
-        assert!(app.follow);
-        assert_eq!(app.scroll, 9);
+        // Simulate a feed taller than the viewport: the last render reported a
+        // maximum scroll offset of 50 lines, and we start following the bottom.
+        app.max_scroll.set(50);
+        app.follow = true;
 
-        // Scrolling up detaches follow and moves one record.
+        // 'k' scrolls up one line from the bottom and detaches follow.
         app.on_key(KeyCode::Char('k'), now);
         assert!(!app.follow);
-        assert_eq!(app.scroll, 8);
+        assert_eq!(app.scroll, 49);
 
-        // PageUp moves 10 and clamps at the top.
+        // PageUp moves up 10 lines.
         app.on_key(KeyCode::PageUp, now);
+        assert_eq!(app.scroll, 39);
+
+        // 'g'/Home jumps to the top.
+        app.on_key(KeyCode::Char('g'), now);
         assert_eq!(app.scroll, 0);
         assert!(!app.follow);
 
         // 'G' jumps to the bottom and re-enables follow.
         app.on_key(KeyCode::Char('G'), now);
         assert!(app.follow);
-        assert_eq!(app.scroll, 9);
+        assert_eq!(app.scroll, 50);
     }
 }
