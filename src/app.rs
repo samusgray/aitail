@@ -7,6 +7,10 @@ use std::time::{Duration, SystemTime};
 
 const ACTIVE_WINDOW: Duration = Duration::from_secs(4 * 3600);
 
+/// Maximum number of feed records retained in memory; older records are dropped
+/// from the front so tailing a huge log never grows unbounded.
+const FEED_CAP: usize = 2000;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Filter { Active, All }
 
@@ -152,6 +156,14 @@ impl AppState {
                     }
                 }
                 self.feed.push(*rec);
+                if self.feed.len() > FEED_CAP {
+                    let dropped = self.feed.len() - FEED_CAP;
+                    self.feed.drain(..dropped);
+                    if !self.follow {
+                        // Keep the viewport anchored on the same record.
+                        self.scroll = self.scroll.saturating_sub(dropped);
+                    }
+                }
                 if self.follow {
                     self.scroll = self.feed.len().saturating_sub(1);
                 }
@@ -228,6 +240,20 @@ mod tests {
         app.ingest(TailEvent::Record(Box::new(rec)));
         assert_eq!((app.tokens_in, app.tokens_out, app.cache_read), (100, 20, 5));
         assert_eq!(app.feed.len(), 1);
+    }
+
+    #[test]
+    fn feed_is_bounded() {
+        let mut app = AppState::new();
+        for i in 0..(FEED_CAP + 50) {
+            let rec = Record::new(
+                "s".into(),
+                None,
+                Event::Unknown { raw_type: format!("t{i}") },
+            );
+            app.ingest(TailEvent::Record(Box::new(rec)));
+        }
+        assert_eq!(app.feed.len(), FEED_CAP);
     }
 
     #[test]

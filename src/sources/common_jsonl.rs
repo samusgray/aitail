@@ -7,11 +7,28 @@ pub struct LineTailer {
     path: PathBuf,
     offset: u64,
     partial: String,
+    skip_first_partial: bool,
 }
 
 impl LineTailer {
     pub fn new(path: PathBuf) -> Self {
-        LineTailer { path, offset: 0, partial: String::new() }
+        LineTailer { path, offset: 0, partial: String::new(), skip_first_partial: false }
+    }
+
+    /// Start tailing near the end of the file: seek to `len - max_bytes` so we
+    /// load recent history without reading gigabytes. The first complete line
+    /// yielded by the first poll is likely partial and gets dropped.
+    pub fn new_at_tail(path: PathBuf, max_bytes: u64) -> Self {
+        let len = File::open(&path)
+            .and_then(|f| f.metadata().map(|m| m.len()))
+            .unwrap_or(0);
+        let offset = len.saturating_sub(max_bytes);
+        LineTailer {
+            path,
+            offset,
+            partial: String::new(),
+            skip_first_partial: offset > 0,
+        }
     }
 
     /// Rewind to the start of the file (used on focus change / replay).
@@ -46,6 +63,12 @@ impl LineTailer {
         while let Some(idx) = self.partial.find('\n') {
             let line: String = self.partial.drain(..=idx).collect();
             let trimmed = line.trim_end_matches(['\n', '\r']).to_string();
+            if self.skip_first_partial {
+                // The first complete line after a tail-start is likely a partial
+                // fragment of a record that began before our seek offset.
+                self.skip_first_partial = false;
+                continue;
+            }
             if !trimmed.is_empty() {
                 lines.push(trimmed);
             }
@@ -82,6 +105,25 @@ mod tests {
         write!(f, " done\nline four\n").unwrap();
         f.flush().unwrap();
         assert_eq!(tailer.poll().unwrap(), vec!["partial done", "line four"]);
+
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn new_at_tail_skips_partial_first_line() {
+        let path = temp_path("attail");
+        // Long first line so the seek offset lands mid-first-line.
+        let first = format!("first line {}", "a".repeat(100));
+        let mut f = std::fs::File::create(&path).unwrap();
+        write!(f, "{first}\nsecond line\nthird line\n").unwrap();
+        f.flush().unwrap();
+
+        // Tail only the last 40 bytes → offset lands inside the first line.
+        let mut tailer = LineTailer::new_at_tail(path.clone(), 40);
+        let lines = tailer.poll().unwrap();
+        // The partial fragment of the first line is dropped; complete lines remain.
+        assert!(!lines.iter().any(|l| l.starts_with("first line")));
+        assert_eq!(lines, vec!["second line", "third line"]);
 
         std::fs::remove_file(&path).unwrap();
     }

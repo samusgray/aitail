@@ -6,6 +6,10 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// On focus, load at most this many trailing bytes of the session log so we
+/// show recent history without reading multi-GB files into memory.
+const FOCUS_TAIL_BYTES: u64 = 1_048_576; // 1 MiB
+
 pub enum TailCmd {
     Focus(SessionMeta),
 }
@@ -58,7 +62,7 @@ pub fn spawn(adapters: Arc<Vec<Box<dyn Adapter>>>) -> (Sender<TailCmd>, Receiver
                 if ev_tx.send(TailEvent::Cleared).is_err() {
                     break;
                 }
-                let tailer = LineTailer::new(meta.path.clone());
+                let tailer = LineTailer::new_at_tail(meta.path.clone(), FOCUS_TAIL_BYTES);
                 current = Some((meta, tailer, Highlighter::new()));
             }
 
