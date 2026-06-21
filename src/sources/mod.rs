@@ -31,6 +31,8 @@ pub struct SessionStats {
     pub tokens_in: u64,
     pub tokens_out: u64,
     pub context_window: Option<u64>,
+    /// Working directory of the session, used to derive a project/repo name.
+    pub cwd: Option<String>,
 }
 
 pub trait Adapter: Send + Sync {

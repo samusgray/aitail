@@ -31,7 +31,7 @@ pub fn render(f: &mut Frame, app: &AppState, now: SystemTime) {
     // ── status bar ───────────────────────────────────────────────────────────
     // Only advertise keys that are actually handled in `AppState::on_key`.
     let left_str = format!(
-        " ↑↓ select  ⏎ focus  a filter  t theme · {} ",
+        " ↑↓ select  ⏎ focus  j/k scroll  a filter  t theme · {} ",
         th.name
     );
 

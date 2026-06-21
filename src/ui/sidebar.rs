@@ -37,6 +37,18 @@ pub fn reltime(now: SystemTime, modified: SystemTime) -> String {
     }
 }
 
+/// Display name for a session: the project/repo directory (last path segment of
+/// its cwd). Falls back to a short slice of the session id when the cwd is
+/// unknown, so the sidebar never shows a bare UUID when a project name exists.
+pub fn session_name(meta: &SessionMeta) -> String {
+    let base = meta.cwd.trim_end_matches('/').rsplit('/').next().unwrap_or("");
+    if !base.is_empty() {
+        base.to_string()
+    } else {
+        meta.id.chars().take(8).collect()
+    }
+}
+
 /// True when the session was modified less than 60 s ago.
 fn is_live(now: SystemTime, meta: &SessionMeta) -> bool {
     now.duration_since(meta.last_modified)
@@ -58,7 +70,7 @@ fn session_lines(
     let dot: &'static str = if live { "●" } else { "○" };
     let dot_base = if live { theme.accent_style() } else { theme.dim_style() };
     let rt = reltime(now, meta.last_modified);
-    let name = meta.id.clone();
+    let name = session_name(meta);
 
     // ── line 1 ── [▌/space][dot][ ][name][pad][rt]
     // visible width: 1 (prefix) + 1 (dot) + 1 (space) + name.len() + rt.len()
@@ -138,7 +150,21 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect, now: SystemTime) {
         lines.extend(session_lines(meta, selected, live, now, theme, width));
     }
 
-    f.render_widget(Paragraph::new(lines), content_area);
+    // Scroll the list so the selected row stays visible (header = 1 line,
+    // each session = 2 lines).
+    let h = content_area.height as usize;
+    let total = lines.len();
+    let sel_first = 1 + app.selected * 2; // first line of the selected row
+    let mut offset = 0usize;
+    if sel_first + 2 > h {
+        offset = sel_first + 2 - h;
+    }
+    offset = offset.min(total.saturating_sub(h));
+
+    f.render_widget(
+        Paragraph::new(lines).scroll((offset as u16, 0)),
+        content_area,
+    );
 
     // ── footer ───────────────────────────────────────────────────────────────
     let filter_str = if app.filter == Filter::All { "all" } else { "active" };
@@ -153,4 +179,35 @@ pub fn render(f: &mut Frame, app: &AppState, area: Rect, now: SystemTime) {
         Span::styled(right, theme.accent_style()),
     ]);
     f.render_widget(Paragraph::new(vec![footer_line]), footer_area);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::event::Source;
+    use std::path::PathBuf;
+
+    fn meta(id: &str, cwd: &str) -> SessionMeta {
+        SessionMeta {
+            id: id.into(),
+            source: Source::Codex,
+            path: PathBuf::from("/x"),
+            cwd: cwd.into(),
+            last_modified: SystemTime::now(),
+            size: 0,
+            model: None,
+            tokens_in: 0,
+            tokens_out: 0,
+            cost: 0.0,
+            context_pct: None,
+        }
+    }
+
+    #[test]
+    fn name_uses_project_basename_then_short_id() {
+        assert_eq!(session_name(&meta("019ee8e2-57c3", "/Users/sg/code/atail")), "atail");
+        assert_eq!(session_name(&meta("019ee8e2-57c3", "/Users/sg/code/atail/")), "atail");
+        // No cwd → fall back to a short id slice, never a bare full UUID.
+        assert_eq!(session_name(&meta("019ee8e2-57c3", "")), "019ee8e2");
+    }
 }

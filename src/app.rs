@@ -88,9 +88,19 @@ impl AppState {
                     self.selected += 1;
                 }
             }
-            KeyCode::Char(' ') => {
+            // ── feed scrolling (the focused-session log) ──────────────────────
+            // Arrows select sessions; j/k + PageUp/Down + g/G scroll the feed.
+            KeyCode::Char('k') => self.scroll_feed(-1),
+            KeyCode::Char('j') => self.scroll_feed(1),
+            KeyCode::PageUp => self.scroll_feed(-10),
+            KeyCode::PageDown | KeyCode::Char(' ') => self.scroll_feed(10),
+            KeyCode::Home | KeyCode::Char('g') => {
                 self.follow = false;
-                self.scroll = self.scroll.saturating_add(10);
+                self.scroll = 0;
+            }
+            KeyCode::End | KeyCode::Char('G') => {
+                self.follow = true;
+                self.scroll = self.feed.len().saturating_sub(1);
             }
             KeyCode::Char('n') => self.jump_flagged(now, true),
             KeyCode::Char('N') => self.jump_flagged(now, false),
@@ -106,6 +116,20 @@ impl AppState {
             _ => {}
         }
         Action::None
+    }
+
+    /// Scroll the focused feed by `delta` records (negative = up). Scrolling up
+    /// detaches follow mode; reaching the last record re-enables it so new
+    /// records keep streaming into view.
+    fn scroll_feed(&mut self, delta: i64) {
+        if self.feed.is_empty() {
+            return;
+        }
+        let max = self.feed.len() - 1;
+        let cur = self.scroll.min(max) as i64;
+        let next = (cur + delta).clamp(0, max as i64) as usize;
+        self.scroll = next;
+        self.follow = next >= max;
     }
 
     fn jump_flagged(&mut self, _now: SystemTime, forward: bool) {
@@ -307,5 +331,33 @@ mod tests {
         let visible_count = app.visible(now).len();
         assert_eq!(visible_count, 2, "Active filter should hide the stale session");
         assert_eq!(app.selected, 1, "selected should be clamped to visible_count - 1");
+    }
+
+    #[test]
+    fn feed_scroll_keys_move_and_toggle_follow() {
+        let mut app = AppState::new();
+        let now = SystemTime::now();
+        for i in 0..10 {
+            let rec = Record::new("s".into(), None, Event::Unknown { raw_type: format!("t{i}") });
+            app.ingest(TailEvent::Record(Box::new(rec)));
+        }
+        // Follow mode pins the view to the last record.
+        assert!(app.follow);
+        assert_eq!(app.scroll, 9);
+
+        // Scrolling up detaches follow and moves one record.
+        app.on_key(KeyCode::Char('k'), now);
+        assert!(!app.follow);
+        assert_eq!(app.scroll, 8);
+
+        // PageUp moves 10 and clamps at the top.
+        app.on_key(KeyCode::PageUp, now);
+        assert_eq!(app.scroll, 0);
+        assert!(!app.follow);
+
+        // 'G' jumps to the bottom and re-enables follow.
+        app.on_key(KeyCode::Char('G'), now);
+        assert!(app.follow);
+        assert_eq!(app.scroll, 9);
     }
 }

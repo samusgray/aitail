@@ -49,6 +49,13 @@ pub fn enrich_stats(
 
         meta.tokens_in = stats.tokens_in;
         meta.tokens_out = stats.tokens_out;
+        // Fill the project path from the session file when discovery left it blank
+        // (Codex sessions carry no cwd in their filename).
+        if meta.cwd.is_empty() {
+            if let Some(cwd) = stats.cwd {
+                meta.cwd = cwd;
+            }
+        }
         if let Some(model) = stats.model {
             let ctx = stats
                 .context_window
@@ -148,6 +155,7 @@ mod tests {
                     tokens_in: 50_000,
                     tokens_out: 5_000,
                     context_window: Some(200_000),
+                    cwd: Some("/Users/dev/myproject".to_string()),
                 }
             }
         }

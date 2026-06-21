@@ -220,9 +220,13 @@ impl Adapter for ClaudeAdapter {
         let mut model: Option<String> = None;
         let mut tokens_in: u64 = 0;
         let mut tokens_out: u64 = 0;
+        let mut cwd: Option<String> = None;
 
         for line in lines {
             if let Ok(v) = serde_json::from_str::<Value>(&line) {
+                if let Some(c) = v.get("cwd").and_then(Value::as_str) {
+                    cwd = Some(c.to_string());
+                }
                 if v.get("type").and_then(Value::as_str) == Some("assistant") {
                     if let Some(msg) = v.get("message") {
                         if let Some(m) = msg.get("model").and_then(Value::as_str) {
@@ -238,7 +242,7 @@ impl Adapter for ClaudeAdapter {
         }
 
         let context_window = model.as_ref().map(|m| crate::pricing::lookup(m).context_window);
-        crate::sources::SessionStats { model, tokens_in, tokens_out, context_window }
+        crate::sources::SessionStats { model, tokens_in, tokens_out, context_window, cwd }
     }
 }
 

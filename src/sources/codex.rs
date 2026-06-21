@@ -200,6 +200,7 @@ impl Adapter for CodexAdapter {
         let mut tokens_in: u64 = 0;
         let mut tokens_out: u64 = 0;
         let mut context_window: Option<u64> = None;
+        let mut cwd: Option<String> = None;
 
         for line in lines {
             if let Ok(v) = serde_json::from_str::<Value>(&line) {
@@ -210,6 +211,9 @@ impl Adapter for CodexAdapter {
                     "session_meta" | "turn_context" => {
                         if let Some(m) = payload.get("model").and_then(Value::as_str) {
                             model = Some(m.to_string());
+                        }
+                        if let Some(c) = payload.get("cwd").and_then(Value::as_str) {
+                            cwd = Some(c.to_string());
                         }
                     }
                     "event_msg"
@@ -228,7 +232,7 @@ impl Adapter for CodexAdapter {
             }
         }
 
-        crate::sources::SessionStats { model, tokens_in, tokens_out, context_window }
+        crate::sources::SessionStats { model, tokens_in, tokens_out, context_window, cwd }
     }
 }
 
