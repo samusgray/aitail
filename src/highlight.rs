@@ -64,14 +64,14 @@ mod tests {
     #[test]
     fn flags_failed_tool_result_as_error() {
         let mut h = Highlighter::new();
-        let ev = Event::ToolResult { id: "x".into(), ok: false, summary: "boom".into() };
+        let ev = Event::ToolResult { id: "x".into(), ok: false, summary: "boom".into(), detail: String::new() };
         assert_eq!(h.annotate(&ev), vec![Annotation::Error]);
     }
 
     #[test]
     fn ok_tool_result_has_no_annotation() {
         let mut h = Highlighter::new();
-        let ev = Event::ToolResult { id: "x".into(), ok: true, summary: "fine".into() };
+        let ev = Event::ToolResult { id: "x".into(), ok: true, summary: "fine".into(), detail: String::new() };
         assert!(h.annotate(&ev).is_empty());
     }
 

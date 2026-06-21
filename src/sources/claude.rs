@@ -1,4 +1,4 @@
-use crate::event::{truncate_summary, Annotation, Event, Record, SessionId, Source};
+use crate::event::{truncate_detail, truncate_summary, Annotation, Event, Record, SessionId, Source};
 use crate::sources::{Adapter, SessionMeta};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -84,7 +84,12 @@ fn block_to_record(block: &Value, model: &str, sid: &SessionId, ts: Option<i64>)
             Some(Record::new(
                 sid.clone(),
                 ts,
-                Event::ToolResult { id, ok, summary: truncate_summary(&content, 200) },
+                Event::ToolResult {
+                    id,
+                    ok,
+                    summary: truncate_summary(&content, 200),
+                    detail: truncate_detail(&content, 12, 2048),
+                },
             ))
         }
         _ => None,

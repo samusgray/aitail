@@ -1,4 +1,4 @@
-use crate::event::{Event, Record};
+use crate::event::{Event, Record, Source};
 use crate::registry::is_active;
 use crate::sources::SessionMeta;
 use crate::tailer::TailEvent;
@@ -25,6 +25,10 @@ pub struct AppState {
     pub tokens_out: u64,
     pub cache_read: u64,
     pub show_digest: bool,
+    pub theme_idx: usize,
+    pub context_pct: Option<u8>,
+    pub focused_model: Option<String>,
+    pub focused_source: Option<Source>,
 }
 
 impl AppState {
@@ -42,6 +46,10 @@ impl AppState {
             tokens_out: 0,
             cache_read: 0,
             show_digest: false,
+            theme_idx: 0,
+            context_pct: None,
+            focused_model: None,
+            focused_source: None,
         }
     }
 
@@ -69,6 +77,9 @@ impl AppState {
             KeyCode::Char('a') => self.filter = Filter::Active,
             KeyCode::Char('h') => self.filter = Filter::All,
             KeyCode::Char('d') => self.show_digest = !self.show_digest,
+            KeyCode::Char('t') => {
+                self.theme_idx = (self.theme_idx + 1) % crate::ui::theme::THEME_COUNT;
+            }
             KeyCode::Up => self.selected = self.selected.saturating_sub(1),
             KeyCode::Down => {
                 if count > 0 && self.selected + 1 < count {
@@ -132,6 +143,13 @@ impl AppState {
                     self.tokens_in += input;
                     self.tokens_out += output;
                     self.cache_read += cache_read;
+                    let input_val = *input;
+                    let focused_model = self.focused_model.clone();
+                    if let Some(model) = focused_model {
+                        let ctx_window = crate::pricing::lookup(&model).context_window;
+                        let pct = (input_val * 100 / ctx_window).min(100) as u8;
+                        self.context_pct = Some(pct);
+                    }
                 }
                 self.feed.push(*rec);
                 if self.follow {
@@ -145,7 +163,6 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::event::{Event, Source};
     use std::path::PathBuf;
     use std::time::Duration;
 
@@ -211,6 +228,23 @@ mod tests {
         app.ingest(TailEvent::Record(Box::new(rec)));
         assert_eq!((app.tokens_in, app.tokens_out, app.cache_read), (100, 20, 5));
         assert_eq!(app.feed.len(), 1);
+    }
+
+    #[test]
+    fn t_key_cycles_theme() {
+        let mut app = AppState::new();
+        assert_eq!(app.theme_idx, 0);
+        app.on_key(KeyCode::Char('t'), SystemTime::now());
+        assert_eq!(app.theme_idx, 1 % crate::ui::theme::THEME_COUNT);
+    }
+
+    #[test]
+    fn usage_updates_context_pct_from_focused_model() {
+        let mut app = AppState::new();
+        app.focused_model = Some("claude-sonnet-4-5".to_string()); // 200k window
+        let rec = Record::new("s".into(), None, Event::Usage { input: 100_000, output: 0, cache_read: 0 });
+        app.ingest(TailEvent::Record(Box::new(rec)));
+        assert_eq!(app.context_pct, Some(50)); // 100k / 200k
     }
 
     #[test]

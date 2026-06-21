@@ -1,4 +1,4 @@
-use crate::event::{truncate_summary, Annotation, Event, Record, SessionId, Source};
+use crate::event::{truncate_detail, truncate_summary, Annotation, Event, Record, SessionId, Source};
 use crate::sources::{Adapter, SessionMeta};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -149,7 +149,12 @@ impl Adapter for CodexAdapter {
                 let output = payload.get("output").and_then(Value::as_str).unwrap_or("");
                 let ok = !output.contains("Process exited with code ")
                     || output.contains("Process exited with code 0\n");
-                mk(Event::ToolResult { id, ok, summary: truncate_summary(output, 200) })
+                mk(Event::ToolResult {
+                    id,
+                    ok,
+                    summary: truncate_summary(output, 200),
+                    detail: truncate_detail(output, 12, 2048),
+                })
             }
             ("event_msg", "patch_apply_end") => {
                 let ok = payload.get("success").and_then(Value::as_bool).unwrap_or(true);
@@ -159,8 +164,10 @@ impl Adapter for CodexAdapter {
                     .and_then(Value::as_object)
                     .map(|m| m.keys().cloned().collect())
                     .unwrap_or_default();
-                let summary = format!("patch: {}", truncate_summary(&files.join(", "), 160));
-                let mut rec = Record::new(sid.clone(), ts, Event::ToolResult { id, ok, summary });
+                let joined = files.join(", ");
+                let summary = format!("patch: {}", truncate_summary(&joined, 160));
+                let detail = summary.clone();
+                let mut rec = Record::new(sid.clone(), ts, Event::ToolResult { id, ok, summary, detail });
                 for f in files {
                     rec.annotations.push(Annotation::FileTouched(f));
                 }
